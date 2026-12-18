@@ -24,4 +24,4 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create v1.4.0 "instalador/PSVR-no-PC-Setup.exe" "dist/PSVR no PC.exe" --title "PSVR no PC 1.4.0" --notes "Versao 1.4.0 - botao Configuracao da area no passo do SteamVR do guia PSVR (PS4); abre a janela de configuracao da area do SteamVR."
+        run: gh release create v1.5.0 "instalador/PSVR-no-PC-Setup.exe" "dist/PSVR no PC.exe" --title "PSVR no PC 1.5.0" --notes "Versao 1.5.0 - mais 5 jogos e demos gratuitos no passo de jogos do guia PSVR (PS4) - Colosse, Buzz Aldrin, Poly Runner VR, VR Flush e DeoVR - com botoes para a Steam."
