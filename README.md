@@ -16,7 +16,7 @@ Para instalar sem Python, descarrega o instalador `PSVR-no-PC-Setup.exe` na pág
 
 ## O que a app faz
 
-- **Guia PSVR (PS4)** (original, com caixa de processamento): 8 passos com o iVRy ou o Trinus PSVR — confirmar o modelo, ligar a caixa (HDMI «HDMI PS4», USB, visor), primeira execução e calibração, ecrã do PSVR (1920×1080) e som pelos fones do visor (USB), SteamVR «Só de pé» e comando. A checklist fica guardada.
+- **Guia PSVR (PS4)** (original, com caixa de processamento): 9 passos com o iVRy ou o Trinus PSVR — confirmar o modelo, ligar a caixa (HDMI «HDMI PS4», USB, visor), primeira execução e calibração, ecrã do PSVR (1920×1080) e som pelos fones do visor (USB), SteamVR «Só de pé», comando e uma lista curta de jogos/demos gratuitos (Senza Peso, Allumette, INVASION!, VRChat, War Thunder) com botões para as páginas da Steam. A checklist fica guardada.
 - **Guia PSVR2**: passos com o adaptador oficial da Sony, SteamVR e a app PlayStation VR2.
 - **Verificar PC**: testa Windows, RAM, placa gráfica, ecrãs ligados (e se o PSVR aparece como ecrã), saída de som, Bluetooth, Steam, SteamVR, iVRy (Premium/Lite)/Trinus, app PSVR2 e dispositivos PlayStation VR e da Sony ligados por USB.
 - **Copiar relatório**: na vista «Verificar PC», o botão «Copiar relatório» copia o resultado da última verificação para a área de transferência, pronto a colar quando pedires ajuda. O relatório é texto simples e inclui:

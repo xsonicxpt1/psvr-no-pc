@@ -31,7 +31,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 APP_NOME = "PSVR no PC"
-VERSAO = "1.1.0"
+VERSAO = "1.2.0"
 PORTA_BASE = 8765
 
 # Ações que a interface pode pedir para abrir. Só esta lista é aceite.
@@ -50,6 +50,11 @@ ACOES = {
     "display": "ms-settings:display",
     "bluetooth": "ms-settings:bluetooth",
     "sound": "ms-settings:sound",
+    "jogo-senza-peso": "https://store.steampowered.com/app/496190/",
+    "jogo-allumette": "https://store.steampowered.com/app/460850/",
+    "jogo-invasion": "https://store.steampowered.com/app/503630/",
+    "jogo-vrchat": "https://store.steampowered.com/app/438100/",
+    "jogo-warthunder": "https://store.steampowered.com/app/236390/",
 }
 
 # Ações que abrem uma pasta local (não um URL nem um URI).

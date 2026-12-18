@@ -228,6 +228,9 @@ main {
 .passo p { margin: 0; font-size: 0.9rem; color: var(--suave); }
 .passo p strong { color: var(--texto); }
 
+.lista-jogos { margin: 8px 0 0; padding-left: 18px; }
+.lista-jogos li { margin: 3px 0; }
+
 .passo-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 
 /* ---------- Botões ---------- */

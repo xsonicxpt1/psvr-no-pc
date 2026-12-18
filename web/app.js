@@ -58,6 +58,18 @@ const GUIAS = {
       titulo: "Liga um comando e escolhe um jogo",
       html: "Para começar, usa um <strong>comando (gamepad)</strong> em jogos compatíveis. Muitos jogos VR pedem controladores com rastreio; o PSVR original não os dá nativamente. Para isso, precisas de software extra (por exemplo, Driver4VR) e uma câmara PlayStation, ou controladores próprios de PC VR.",
     },
+    {
+      id: "jogos-gratuitos",
+      titulo: "Testa um jogo ou demo gratuita",
+      html: "Para experimentar o PSVR, começa por títulos gratuitos e simples. Todos funcionam com <strong>comando (gamepad)</strong>:<ul class=\"lista-jogos\"><li><strong>Senza Peso</strong> - viagem curta de vídeo em 360°.</li><li><strong>Allumette</strong> - história curta com música.</li><li><strong>INVASION!</strong> - curta de animação em VR.</li><li><strong>VRChat</strong> - mundos e salas com outras pessoas; usa o comando para andar e olhar em volta.</li><li><strong>War Thunder</strong> - simulação de combate; entra no modo VR nas opções do jogo.</li></ul>",
+      acoes: [
+        { chave: "jogo-senza-peso", rotulo: "Senza Peso (Steam)" },
+        { chave: "jogo-allumette", rotulo: "Allumette (Steam)" },
+        { chave: "jogo-invasion", rotulo: "INVASION! (Steam)" },
+        { chave: "jogo-vrchat", rotulo: "VRChat (Steam)" },
+        { chave: "jogo-warthunder", rotulo: "War Thunder (Steam)" },
+      ],
+    },
   ],
   psvr2: [
     {
