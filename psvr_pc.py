@@ -22,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import traceback
 import webbrowser
 from datetime import datetime
@@ -30,7 +31,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 APP_NOME = "PSVR no PC"
-VERSAO = "1.0.0"
+VERSAO = "1.1.0"
 PORTA_BASE = 8765
 
 # Ações que a interface pode pedir para abrir. Só esta lista é aceite.
@@ -48,10 +49,14 @@ ACOES = {
     "psvr2-support": "https://www.playstation.com/en-us/support/hardware/psvr2/",
     "display": "ms-settings:display",
     "bluetooth": "ms-settings:bluetooth",
+    "sound": "ms-settings:sound",
 }
 
 # Ações que abrem uma pasta local (não um URL nem um URI).
 ACOES_PASTA = ("pasta-log",)
+
+# Ações especiais: fecham e voltam a abrir um programa.
+ACOES_ESPECIAIS = ("reiniciar-steamvr",)
 
 _cadeado = threading.Lock()
 
@@ -159,6 +164,23 @@ def abrir_chave(chave: str) -> tuple[bool, str]:
         except Exception:
             return False, "Não consegui abrir a pasta do log."
 
+    if chave == "reiniciar-steamvr":
+        if os.name != "nt":
+            return False, "Esta ação só está disponível no Windows."
+        for nome in ("vrmonitor.exe", "vrserver.exe", "vrcompositor.exe", "vrwebhelper.exe",
+                     "vrdashboard.exe", "vrstartup.exe", "vrserverhelper.exe"):
+            try:
+                subprocess.run(["taskkill", "/F", "/IM", nome], capture_output=True, timeout=10,
+                               creationflags=_criar_flag_sem_janela())
+            except Exception:
+                pass
+        time.sleep(1.5)
+        try:
+            os.startfile("steam://rungameid/250820")  # type: ignore[attr-defined]
+            return True, "SteamVR fechado e a abrir de novo."
+        except Exception:
+            return False, "Fechei o SteamVR, mas não consegui abri-lo. Inicia-o pelo Steam."
+
     alvo = ACOES.get(chave)
     if not alvo:
         return False, "Ação desconhecida."
@@ -264,6 +286,22 @@ def _contar_monitores() -> int | None:
         return None
 
 
+def _ecras_detalhe() -> list[tuple[str, str]]:
+    """Lista (fabricante, nome) dos ecrãs ligados, pelo WMI do Windows."""
+    saida = correr_powershell(
+        "Get-CimInstance -Namespace root\\wmi -ClassName WmiMonitorID -ErrorAction SilentlyContinue | "
+        "ForEach-Object { $f = -join ($_.ManufacturerName | Where-Object { $_ -ne 0 } | ForEach-Object { [char]$_ }); "
+        "$n = -join ($_.UserFriendlyName | Where-Object { $_ -ne 0 } | ForEach-Object { [char]$_ }); \"$f|$n\" }"
+    )
+    ecras: list[tuple[str, str]] = []
+    for linha in saida.splitlines():
+        if not linha.strip():
+            continue
+        fabricante, _, nome = linha.partition("|")
+        ecras.append((fabricante.strip(), nome.strip()))
+    return ecras
+
+
 def caminho_steam() -> Path | None:
     if os.name != "nt":
         return None
@@ -314,6 +352,13 @@ def encontrar_app_steam(appid: int, nomes_pasta: tuple[str, ...] = ()) -> Path |
     return None
 
 
+def app_instalado_steam(appid: int) -> bool:
+    for lib in bibliotecas_steam():
+        if (lib / "steamapps" / f"appmanifest_{appid}.acf").exists():
+            return True
+    return False
+
+
 def drivers_openvr() -> list[str]:
     if os.name != "nt":
         return []
@@ -345,6 +390,9 @@ def _verificar_linux() -> list[dict]:
         ("Drivers (iVRy / Trinus)", "A verificação dos drivers só está disponível no Windows."),
         ("App PlayStation VR2", "A verificação da app PSVR2 só está disponível no Windows."),
         ("Dispositivos PSVR ligados", "A verificação dos dispositivos só está disponível no Windows."),
+        ("Dispositivos USB da Sony (caixa PSVR)", "A verificação dos dispositivos só está disponível no Windows."),
+        ("Ecrãs ligados e PSVR como ecrã", "A verificação dos ecrãs só está disponível no Windows."),
+        ("Saída de som", "A verificação do som só está disponível no Windows."),
         ("Bluetooth", "A verificação do Bluetooth só está disponível no Windows."),
     ):
         itens.append(_item("Sistema", titulo, "info", "Só disponível no Windows", dica))
@@ -407,12 +455,32 @@ def verificar_pc() -> dict:
             estado, dica = "aviso", "Pode ser uma placa integrada. Para PSVR2 é precisa uma placa dedicada (GTX 1650 / RX 5500 XT ou melhor)."
         itens.append(_item("Sistema", "Placa gráfica", estado, " / ".join(gpus), dica))
 
-    monitores = _contar_monitores()
-    if monitores:
+    ecras = _ecras_detalhe()
+    if ecras:
+        nomes_ecras = []
+        for fabricante, nome in ecras:
+            rotulo = nome or "Ecrã sem nome"
+            if fabricante and fabricante.upper() not in rotulo.upper():
+                rotulo = f"{rotulo} ({fabricante})"
+            nomes_ecras.append(rotulo)
         itens.append(_item(
-            "Sistema", "Ecrãs ligados neste momento", "info", str(monitores),
-            "Para o PSVR original: o visor deve aparecer como segundo ecrã, em «Estender». O monitor principal não deve ser o PSVR.",
+            "Sistema", "Ecrãs ligados", "info", f"{len(ecras)}: " + "; ".join(nomes_ecras),
+            "O PSVR original aparece no Windows como um ecrã 1920×1080 (nas placas NVIDIA pode chamar-se «SIE HMD»).",
         ))
+        texto_ecras = " ".join(f"{f} {n}" for f, n in ecras).lower()
+        psvr_ecra = any(k in texto_ecras for k in ("psvr", "ps vr", "sie hmd", "playstation", "sony", "sny"))
+        itens.append(_item(
+            "Sistema", "PSVR detetado como ecrã", "ok" if psvr_ecra else "aviso",
+            "Sim" if psvr_ecra else "Não encontrei nenhum ecrã com nome Sony/PSVR",
+            "" if psvr_ecra else "Liga o HDMI da caixa de processamento (entrada «HDMI PS4») à saída HDMI da placa gráfica, o visor à caixa e a caixa à corrente. O PSVR deve aparecer como um segundo ecrã, em «Estender».",
+        ))
+    else:
+        monitores = _contar_monitores()
+        if monitores:
+            itens.append(_item(
+                "Sistema", "Ecrãs ligados neste momento", "info", str(monitores),
+                "Para o PSVR original: o visor deve aparecer como segundo ecrã, em «Estender». O monitor principal não deve ser o PSVR.",
+            ))
 
     bt = correr_powershell(
         "Get-PnpDevice -Class Bluetooth -PresentOnly -ErrorAction SilentlyContinue | "
@@ -453,10 +521,17 @@ def verificar_pc() -> dict:
                         pastas_trinus.append(filho.name)
             except Exception:
                 pass
-    ivry_instalado = bool(pastas_ivry) or tem_ivry_driver
+        ivry_premium = app_instalado_steam(1005971) or tem_ivry_driver
+    ivry_base = app_instalado_steam(992490) or bool(pastas_ivry)
+    ivry_instalado = ivry_premium or ivry_base
+    if ivry_premium:
+        ivry_valor = "Instalado (iVRy PSVR Premium)"
+    elif ivry_base:
+        ivry_valor = "Instalado (iVRy PSVR Lite / base)"
+    else:
+        ivry_valor = "Não encontrado"
     itens.append(_item(
-        "Steam e apps", "iVRy (driver PSVR)", "ok" if ivry_instalado else "aviso",
-        ("Instalado" + (f" ({', '.join(sorted(set(pastas_ivry)))})" if pastas_ivry else "")) if ivry_instalado else "Não encontrado",
+        "Steam e apps", "iVRy (driver PSVR)", "ok" if ivry_instalado else "aviso", ivry_valor,
         "" if ivry_instalado else "Necessário para o PSVR original (ou usa o Trinus PSVR).",
     ))
 
@@ -491,6 +566,28 @@ def verificar_pc() -> dict:
         "Dispositivos", "Dispositivos PlayStation VR ligados", "ok" if dispositivos else "aviso",
         " | ".join(dispositivos) if dispositivos else "Nenhum encontrado",
         "" if dispositivos else "Liga a caixa de processamento (PSVR) ou o adaptador (PSVR2) por USB e volta a verificar. Isto é normal se ainda não estiveres a usá-los.",
+    ))
+
+    saida_sony = correr_powershell(
+        "Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | "
+        "Where-Object { $_.InstanceId -match 'VID_054C' } | "
+        "ForEach-Object { ($_.Status.ToString() + ': ' + $_.FriendlyName) }"
+    )
+    sony = sorted(set(linha.strip() for linha in saida_sony.splitlines() if linha.strip()))[:8]
+    itens.append(_item(
+        "Dispositivos", "Dispositivos USB da Sony (caixa PSVR)", "ok" if sony else "info",
+        " | ".join(sony) if sony else "Nenhum encontrado",
+        "A caixa de processamento do PSVR é um dispositivo USB da Sony. Um comando DualShock 4 também pode aparecer: ignora. Se não vês a caixa, liga o cabo USB da caixa diretamente a uma porta USB do PC (sem hub).",
+    ))
+
+    som = correr_powershell(
+        "Get-CimInstance Win32_SoundDevice -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }"
+    )
+    dispositivos_som = [linha.strip() for linha in som.splitlines() if linha.strip()][:6]
+    itens.append(_item(
+        "Dispositivos", "Saída de som", "info",
+        " | ".join(dispositivos_som) if dispositivos_som else "Não foi possível ler",
+        "Para ouvires nos fones do visor, escolhe nas definições de som do Windows o dispositivo de saída USB da caixa de processamento (pode chamar-se «USB Audio Device» ou «PSVR»).",
     ))
 
     grupos: dict[str, list[dict]] = {}
@@ -582,7 +679,7 @@ class Handler(BaseHTTPRequestHandler):
                 registar_log("ERRO NA VERIFICAÇÃO DO PC\n" + traceback.format_exc())
                 self._json(500, {"erro": "Não foi possível concluir a verificação. Detalhes em " + str(ficheiro_log())})
         elif caminho == "/api/info":
-            self._json(200, {"app": APP_NOME, "versao": VERSAO, "acoes": sorted(list(ACOES) + list(ACOES_PASTA))})
+            self._json(200, {"app": APP_NOME, "versao": VERSAO, "acoes": sorted(list(ACOES) + list(ACOES_PASTA) + list(ACOES_ESPECIAIS))})
         elif caminho.startswith("/api/"):
             self._json(404, {"erro": "Rota desconhecida."})
         else:

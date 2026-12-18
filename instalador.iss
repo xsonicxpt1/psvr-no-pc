@@ -1,6 +1,6 @@
 ; Instalador do PSVR no PC (Inno Setup 6)
 #define MyAppName "PSVR no PC"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.0"
 #define MyAppExeName "PSVR no PC.exe"
 
 [Setup]

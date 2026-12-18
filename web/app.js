@@ -3,6 +3,11 @@
 const GUIAS = {
   psvr: [
     {
+      id: "modelo-certo",
+      titulo: "Confirma que os óculos são o PSVR da PS4",
+      html: "O PSVR da PS4 (PSVR original) é o que vem com uma <strong>caixa de processamento</strong> entre o PC e o visor. A caixa é obrigatória: o visor sozinho não funciona no PC. O adaptador oficial do PSVR2 <strong>não serve</strong> para estes óculos. A Sony não dá suporte oficial ao PSVR da PS4 no PC.",
+    },
+    {
       id: "instalar-steam",
       titulo: "Instala o Steam e o SteamVR",
       html: "O SteamVR é a plataforma que corre os jogos VR do PC. Precisa do <strong>Steam</strong> e do <strong>SteamVR</strong> (gratuito).",
@@ -14,7 +19,7 @@ const GUIAS = {
     {
       id: "instalar-driver",
       titulo: "Instala o iVRy (versão PSVR) ou o Trinus PSVR",
-      html: "O <strong>iVRy</strong> é a opção mais recomendada: tem uma versão de demonstração (Lite) e a Premium com suporte PSVR completo. O <strong>Trinus PSVR</strong> é outra alternativa. Nenhum destes programas é da Sony.",
+      html: "O <strong>iVRy PSVR</strong> é a opção mais usada: há uma versão Lite (gratuita, com limitações) e a Premium (paga) com suporte PSVR completo. O <strong>Trinus PSVR</strong> é a alternativa. Nenhum destes programas é da Sony.",
       acoes: [
         { chave: "ivry-store", rotulo: "iVRy PSVR (Steam)" },
         { chave: "ivry-lite", rotulo: "iVRy Lite / Demo (Steam)" },
@@ -24,19 +29,28 @@ const GUIAS = {
     {
       id: "ligar-caixa",
       titulo: "Liga a caixa de processamento ao PC",
-      html: "<strong>HDMI:</strong> da caixa (HDMI IN) diretamente a uma saída HDMI da placa gráfica, sem adaptadores. <strong>USB:</strong> da caixa ao PC. <strong>Monitor/TV:</strong> diretamente ao PC, nunca à saída «TV out» da caixa. Define o PSVR como ecrã <strong>«Estender»</strong>, nunca como principal.",
+      html: "<strong>HDMI:</strong> da saída HDMI da placa gráfica do PC para a entrada da caixa marcada <strong>«HDMI PS4»</strong> (HDMI IN), sem adaptadores. <strong>USB:</strong> da caixa diretamente a uma porta USB do PC (sem hub). <strong>Visor:</strong> à caixa (ficha do visor). <strong>Alimentação:</strong> a caixa à corrente e liga o visor pelo comando do cabo. <strong>Monitor/TV:</strong> diretamente ao PC, nunca pela saída «HDMI TV» da caixa.",
       acoes: [{ chave: "display", rotulo: "Definições de ecrã" }],
     },
     {
       id: "primeira-execucao",
       titulo: "Faz a primeira execução pelo Steam",
-      html: "No Steam, abre o iVRy e clica em <strong>«Jogar» (Launch)</strong>. Assim os drivers e serviços necessários são instalados. Na primeira utilização, põe o headset numa superfície plana e virado para a frente e espera que os LEDs parem de piscar. Não o mexas durante a calibração.",
+      html: "No Steam, abre o iVRy e clica em <strong>«Jogar» (Launch)</strong>: assim os drivers e serviços necessários são instalados. Antes de arrancar, põe o visor numa superfície <strong>plana</strong> e virado para a frente. Espera que os LEDs parem de piscar e não o mexas durante a calibração (se o visor estiver inclinado, a imagem fica a rodar).",
       acoes: [{ chave: "steam", rotulo: "Abrir Steam" }],
+    },
+    {
+      id: "ecra-som",
+      titulo: "Ajusta o ecrã do PSVR e a saída de som",
+      html: "No Windows, o PSVR aparece como um <strong>segundo ecrã</strong> (nas placas NVIDIA pode chamar-se «SIE HMD»). Em «Definições de ecrã» escolhe <strong>Estender</strong>, 1920×1080 e a frequência mais alta que a placa permitir (por exemplo 90 Hz). O monitor normal fica como ecrã principal. Para ouvir nos fones do visor, escolhe nas <strong>Definições de som</strong> o dispositivo de saída USB da caixa de processamento.",
+      acoes: [
+        { chave: "display", rotulo: "Definições de ecrã" },
+        { chave: "sound", rotulo: "Definições de som" },
+      ],
     },
     {
       id: "configurar-steamvr",
       titulo: "Inicia o SteamVR e configura a área",
-      html: "Abre o SteamVR e escolhe <strong>«Só de pé» (Standing Only)</strong> na configuração da área, a menos que tenhas rastreio próprio para escala de sala.",
+      html: "Abre o SteamVR, corre a configuração da área e escolhe <strong>«Só de pé» (Standing Only)</strong>. O PSVR da PS4 só dá orientação (3DoF): a cabeça roda, mas o jogo não segue os teus passos. Se olhares para o lado errado, usa «Recentrar posição» (Reset Seated Position).",
       acoes: [{ chave: "steamvr", rotulo: "Iniciar SteamVR" }],
     },
     {
@@ -126,6 +140,7 @@ async function abrir(chave) {
   try {
     const r = await api("/api/abrir", { metodo: "POST", body: JSON.stringify({ chave }) });
     if (!r.ok) toast(r.mensagem || "Não foi possível abrir.");
+    else if (r.mensagem) toast(r.mensagem);
   } catch (erro) {
     toast(erro.message || "Não foi possível abrir.");
   }

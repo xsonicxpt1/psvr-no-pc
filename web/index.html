@@ -40,7 +40,7 @@
       </nav>
 
       <div class="rodape">
-        <span>v1.0.0</span>
+        <span>v1.1.0</span>
         <span>Funciona offline</span>
       </div>
     </aside>
@@ -141,6 +141,7 @@
         <div class="acoes-vista">
           <button id="btn-verificar" class="botao principal" type="button">Verificar agora</button>
           <button id="btn-copiar" class="botao" type="button" disabled>Copiar relatório</button>
+          <button class="botao" type="button" data-abrir="reiniciar-steamvr">Reiniciar SteamVR</button>
           <span id="quando-verificado" class="quando"></span>
         </div>
 
@@ -157,6 +158,21 @@
 
         <div class="faq">
           <details>
+            <summary>Não sai som pelos fones do PSVR</summary>
+            <p>A caixa de processamento envia o som para os fones do visor pela ligação USB. Nas definições de som do Windows, escolhe como saída o dispositivo USB da caixa (pode chamar-se «USB Audio Device» ou «PSVR») e sobe o volume. Se não aparecer, liga a caixa diretamente a uma porta USB do PC e volta a ligar.</p>
+            <button class="botao pequeno" data-abrir="sound" type="button">Definições de som</button>
+          </details>
+          <details>
+            <summary>O visor do PSVR não aparece como ecrã no Windows</summary>
+            <p>Confirma as ligações: HDMI da placa gráfica para a entrada <strong>«HDMI PS4»</strong> da caixa, USB da caixa ao PC, visor ligado à caixa e a caixa com alimentação. Liga o visor pelo comando do cabo. O PSVR deve aparecer como um segundo ecrã 1920×1080 (nas placas NVIDIA pode chamar-se «SIE HMD»). Se não aparecer, reinicia o PC com a caixa ligada e carrega em «Verificar agora» na vista «Verificar PC».</p>
+            <button class="botao pequeno" data-abrir="display" type="button">Definições de ecrã</button>
+          </details>
+          <details>
+            <summary>A imagem do PSVR fica a rodar ou não segue a cabeça</summary>
+            <p>Na primeira execução, o visor tem de estar plano e virado para a frente durante a calibração. Põe o visor numa mesa, fecha o SteamVR e abre o iVRy outra vez, sem tocar no visor durante alguns segundos. Confirma também que o visor está ligado à caixa.</p>
+            <button class="botao pequeno" data-abrir="reiniciar-steamvr" type="button">Reiniciar SteamVR</button>
+          </details>
+          <details>
             <summary>A app não abre (PSVR no PC.exe)</summary>
             <p>Se a app falhar ao arrancar, os detalhes ficam no ficheiro de log <code>%APPDATA%\psvr-no-pc\arranque.log</code> (por exemplo, <code>C:\Users\O_teu_nome\AppData\Roaming\psvr-no-pc\arranque.log</code>). Para o abrir, carrega nas teclas <strong>Windows + R</strong>, escreve <code>%APPDATA%\psvr-no-pc</code> e prime Enter. Depois abre o <code>arranque.log</code> com o Bloco de Notas.</p>
             <p>Quando pedires ajuda, envia <strong>o texto todo do <code>arranque.log</code></strong>: abre o ficheiro, seleciona tudo, copia e cola na mensagem. Se o ficheiro não existir, diz isso e explica o que acontece ao abrir a app (por exemplo, se aparece uma caixa de mensagem). Se na mesma pasta existir um <code>arranque.anterior.log</code>, envia também esse.</p>
@@ -164,7 +180,8 @@
           </details>
           <details>
             <summary>O headset não aparece no SteamVR (PSVR original)</summary>
-            <p>Confirma que o HDMI da caixa está ligado diretamente a uma saída HDMI da placa gráfica, sem adaptadores. Abre o iVRy pelo botão «Jogar» do Steam para instalar os drivers e reinicia o SteamVR.</p>
+            <p>Confirma que o HDMI da caixa (entrada «HDMI PS4») está ligado diretamente a uma saída HDMI da placa gráfica, sem adaptadores, e que o visor está ligado à caixa. Abre o iVRy pelo botão «Jogar» do Steam uma vez para instalar os drivers. Depois reinicia o SteamVR.</p>
+            <button class="botao pequeno" data-abrir="reiniciar-steamvr" type="button">Reiniciar SteamVR</button>
             <button class="botao pequeno" data-abrir="steam" type="button">Abrir Steam</button>
           </details>
           <details>
