@@ -1,2 +1,52 @@
-# psvr-no-pc
-App de PC para jogar jogos VR do PC com um PlayStation VR (PSVR original e PSVR2).
+# PSVR no PC
+
+App de PC (Windows) para jogar os jogos VR do PC com um PlayStation VR.
+Inclui guias passo a passo para o **PSVR original** e para o **PSVR2**, verificação do PC e respostas a problemas comuns.
+
+## Como usar
+
+1. Instala o [Python 3](https://www.python.org/downloads/) (marca «Add python.exe to PATH»).
+2. Faz duplo clique em `iniciar.bat`.
+3. A app abre numa janela própria. Fecha a janela preta para parar a app.
+
+Também podes criar um executável `PSVR no PC.exe` (sem precisar de Python): faz duplo clique em `criar_exe.bat`.
+O executável fica na pasta `dist`.
+
+## O que a app faz
+
+- **Guia PSVR** (original, com caixa de processamento): passos com iVRy ou Trinus PSVR, ligações e checklist que fica guardada.
+- **Guia PSVR2**: passos com o adaptador oficial da Sony, SteamVR e a app PlayStation VR2.
+- **Verificar PC**: testa Windows, RAM, placa gráfica, Bluetooth, Steam, SteamVR, iVRy/Trinus, app PSVR2 e dispositivos PlayStation VR ligados por USB.
+- **Copiar relatório**: na vista «Verificar PC», o botão «Copiar relatório» copia o resultado da última verificação para a área de transferência, pronto a colar quando pedires ajuda. O relatório é texto simples e inclui:
+  - o título e a data/hora da verificação;
+  - a plataforma e o resumo (quantos OK, avisos, falhas e informações);
+  - cada grupo de verificações (Sistema, Steam e apps, Dispositivos) com o título, o estado, o valor e a dica de cada item.
+  O botão só fica ativo depois de fazeres uma verificação.
+- **Problemas**: soluções para os erros mais comuns, incluindo onde está o log de arranque e o que enviar quando a app não abre. A entrada «A app não abre» tem o botão «Abrir pasta do log», que abre `%APPDATA%\psvr-no-pc` no Explorador do Windows.
+- Botões que abrem o Steam, o SteamVR, as páginas oficiais, as definições de ecrã/Bluetooth do Windows e a pasta do log.
+
+## Se a app não arrancar (registo de erros)
+
+O executável criado com `criar_exe.bat` não tem janela de consola. Se falhar ao arrancar, os detalhes ficam no ficheiro:
+
+`%APPDATA%\psvr-no-pc\arranque.log`
+
+(Por exemplo: `C:\Users\O_teu_nome\AppData\Roaming\psvr-no-pc\arranque.log`.) No Windows aparece também uma caixa de mensagem com esse caminho. Na vista «Problemas», o botão «Abrir pasta do log» abre essa pasta no Explorador do Windows.
+
+O log guarda, com data e hora, cada arranque, os erros não apanhados, as falhas ao tratar pedidos e as falhas na verificação do PC. Quando passa de 512 KB, o ficheiro anterior fica guardado como `arranque.anterior.log`. A app também escreve este log quando é iniciada com `iniciar.bat` ou com `python psvr_pc.py`.
+
+## Factos importantes
+
+- O **PSVR original** não tem suporte oficial da Sony no PC. Precisa de software de terceiros, como o iVRy (pago, na Steam) ou o Trinus PSVR. O visor dá imagem e orientação; controladores Move e rastreio total precisam de hardware/software extra.
+- O **PSVR2** é oficialmente suportado no PC pela Sony, mas precisa do **adaptador PlayStation VR2 para PC** (vendido à parte) e de um cabo **DisplayPort 1.4** (não incluído). No PC perde HDR, seguimento dos olhos, vibração do headset e gatilhos adaptativos.
+- A app só se liga a `127.0.0.1` (o teu próprio PC). Não envia dados para a internet.
+
+## Desenvolvimento
+
+```bat
+py -3 psvr_pc.py --port 8765           :: abrir a app
+py -3 psvr_pc.py --verificar           :: mostrar a verificação em JSON
+py -3 psvr_pc.py --port 3000 --no-browser
+```
+
+Ficheiros: `psvr_pc.py` (servidor local e verificações), `web/` (interface), `iniciar.bat`, `criar_exe.bat`.
