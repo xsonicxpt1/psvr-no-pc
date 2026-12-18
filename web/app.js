@@ -1,0 +1,386 @@
+"use strict";
+
+const GUIAS = {
+  psvr: [
+    {
+      id: "instalar-steam",
+      titulo: "Instala o Steam e o SteamVR",
+      html: "O SteamVR é a plataforma que corre os jogos VR do PC. Precisa do <strong>Steam</strong> e do <strong>SteamVR</strong> (gratuito).",
+      acoes: [
+        { chave: "steam-install", rotulo: "Obter o Steam" },
+        { chave: "steamvr-store", rotulo: "Instalar SteamVR" },
+      ],
+    },
+    {
+      id: "instalar-driver",
+      titulo: "Instala o iVRy (versão PSVR) ou o Trinus PSVR",
+      html: "O <strong>iVRy</strong> é a opção mais recomendada: tem uma versão de demonstração (Lite) e a Premium com suporte PSVR completo. O <strong>Trinus PSVR</strong> é outra alternativa. Nenhum destes programas é da Sony.",
+      acoes: [
+        { chave: "ivry-store", rotulo: "iVRy PSVR (Steam)" },
+        { chave: "ivry-lite", rotulo: "iVRy Lite / Demo (Steam)" },
+        { chave: "trinus", rotulo: "Trinus PSVR" },
+      ],
+    },
+    {
+      id: "ligar-caixa",
+      titulo: "Liga a caixa de processamento ao PC",
+      html: "<strong>HDMI:</strong> da caixa (HDMI IN) diretamente a uma saída HDMI da placa gráfica, sem adaptadores. <strong>USB:</strong> da caixa ao PC. <strong>Monitor/TV:</strong> diretamente ao PC, nunca à saída «TV out» da caixa. Define o PSVR como ecrã <strong>«Estender»</strong>, nunca como principal.",
+      acoes: [{ chave: "display", rotulo: "Definições de ecrã" }],
+    },
+    {
+      id: "primeira-execucao",
+      titulo: "Faz a primeira execução pelo Steam",
+      html: "No Steam, abre o iVRy e clica em <strong>«Jogar» (Launch)</strong>. Assim os drivers e serviços necessários são instalados. Na primeira utilização, põe o headset numa superfície plana e virado para a frente e espera que os LEDs parem de piscar. Não o mexas durante a calibração.",
+      acoes: [{ chave: "steam", rotulo: "Abrir Steam" }],
+    },
+    {
+      id: "configurar-steamvr",
+      titulo: "Inicia o SteamVR e configura a área",
+      html: "Abre o SteamVR e escolhe <strong>«Só de pé» (Standing Only)</strong> na configuração da área, a menos que tenhas rastreio próprio para escala de sala.",
+      acoes: [{ chave: "steamvr", rotulo: "Iniciar SteamVR" }],
+    },
+    {
+      id: "jogar",
+      titulo: "Liga um comando e escolhe um jogo",
+      html: "Para começar, usa um <strong>comando (gamepad)</strong> em jogos compatíveis. Muitos jogos VR pedem controladores com rastreio; o PSVR original não os dá nativamente. Para isso, precisas de software extra (por exemplo, Driver4VR) e uma câmara PlayStation, ou controladores próprios de PC VR.",
+    },
+  ],
+  psvr2: [
+    {
+      id: "requisitos",
+      titulo: "Confirma os requisitos do PC",
+      html: "Windows 10/11 de 64 bits, Intel Core i5-7600 ou AMD Ryzen 3 3100 (ou melhor), 8 GB de RAM, NVIDIA GTX 1650 ou AMD RX 5500 XT (ou melhor), porta DisplayPort 1.4, USB 3.0 e Bluetooth 4.0 ou mais recente.",
+      acoes: [{ vista: "verificar", rotulo: "Verificar o meu PC" }],
+    },
+    {
+      id: "comprar-adaptador",
+      titulo: "Arranja o adaptador oficial e um cabo DisplayPort 1.4",
+      html: "O <strong>adaptador PlayStation VR2 para PC</strong> custa cerca de 60 € e inclui o cabo USB e a fonte de alimentação. O <strong>cabo DisplayPort 1.4</strong> vende-se à parte. A disponibilidade pode variar.",
+      acoes: [{ chave: "psvr2-adapter", rotulo: "Página do adaptador" }],
+    },
+    {
+      id: "ligar-adaptador",
+      titulo: "Liga tudo ao PC",
+      html: "Liga o cabo USB do adaptador <strong>diretamente a uma porta USB 3.0</strong> do PC, sem hub nem extensão. Liga o cabo DisplayPort 1.4 do adaptador à saída DisplayPort da placa gráfica. Liga a alimentação e o headset ao adaptador, como mostra o manual.",
+    },
+    {
+      id: "instalar-apps",
+      titulo: "Instala as apps na Steam",
+      html: "Instala o <strong>SteamVR</strong> e a app gratuita <strong>PlayStation VR2 App</strong>, que prepara o headset no PC.",
+      acoes: [
+        { chave: "psvr2-store", rotulo: "PlayStation VR2 App (Steam)" },
+        { chave: "steamvr-store", rotulo: "SteamVR (Steam)" },
+      ],
+    },
+    {
+      id: "configurar-headset",
+      titulo: "Configura o headset e os controladores",
+      html: "Abre a app <strong>PlayStation VR2</strong> para atualizar o firmware e definir a área de jogo. Liga os dois controladores <strong>Sense</strong> por Bluetooth.",
+      acoes: [
+        { chave: "psvr2-app", rotulo: "Abrir app PSVR2" },
+        { chave: "bluetooth", rotulo: "Definições de Bluetooth" },
+      ],
+    },
+    {
+      id: "jogar-psvr2",
+      titulo: "Abre o SteamVR e joga",
+      html: "Inicia o SteamVR e abre os teus jogos VR da Steam. No PC, o PSVR2 não tem HDR, seguimento dos olhos, vibração do headset nem gatilhos adaptativos.",
+      acoes: [
+        { chave: "steamvr", rotulo: "Iniciar SteamVR" },
+        { chave: "psvr2-support", rotulo: "Ajuda da Sony" },
+      ],
+    },
+  ],
+};
+
+let estado = { psvr: [], psvr2: [] };
+
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => document.querySelectorAll(sel);
+
+/* ---------- Toast ---------- */
+let toastTimer = null;
+function toast(mensagem) {
+  const el = $("#toast");
+  el.textContent = mensagem;
+  el.classList.add("visivel");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("visivel"), 3200);
+}
+
+/* ---------- API ---------- */
+async function api(caminho, opcoes = {}) {
+  const headers = Object.assign({}, opcoes.headers || {});
+  if (opcoes.body) headers["Content-Type"] = "application/json";
+  if (opcoes.metodo === "POST" && caminho === "/api/abrir") headers["X-PSVR-No-PC"] = "1";
+  const resp = await fetch(caminho, { method: opcoes.metodo || "GET", headers, body: opcoes.body });
+  let dados = null;
+  try { dados = await resp.json(); } catch { dados = null; }
+  if (!resp.ok) {
+    throw new Error((dados && dados.erro) || "O pedido falhou.");
+  }
+  return dados;
+}
+
+async function abrir(chave) {
+  try {
+    const r = await api("/api/abrir", { metodo: "POST", body: JSON.stringify({ chave }) });
+    if (!r.ok) toast(r.mensagem || "Não foi possível abrir.");
+  } catch (erro) {
+    toast(erro.message || "Não foi possível abrir.");
+  }
+}
+
+/* ---------- Guias ---------- */
+function renderizarGuia(nome) {
+  const contentor = $("#lista-" + nome);
+  const passos = GUIAS[nome];
+  const feitos = new Set(estado[nome] || []);
+  contentor.replaceChildren();
+
+  passos.forEach((passo, indice) => {
+    const feito = feitos.has(passo.id);
+    const artigo = document.createElement("article");
+    artigo.className = "passo" + (feito ? " feito" : "");
+    artigo.dataset.id = passo.id;
+
+    const botao = document.createElement("button");
+    botao.type = "button";
+    botao.className = "passo-check";
+    botao.setAttribute("aria-pressed", String(feito));
+    botao.setAttribute("aria-label", (feito ? "Desmarcar: " : "Marcar como feito: ") + passo.titulo);
+    botao.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+    botao.addEventListener("click", () => alternarPasso(nome, passo.id));
+
+    const corpo = document.createElement("div");
+    corpo.className = "passo-corpo";
+
+    const titulo = document.createElement("h3");
+    titulo.textContent = `${indice + 1}. ${passo.titulo}`;
+
+    const texto = document.createElement("p");
+    texto.innerHTML = passo.html;
+
+    corpo.append(titulo, texto);
+
+    if (passo.acoes && passo.acoes.length) {
+      const acoes = document.createElement("div");
+      acoes.className = "passo-acoes";
+      passo.acoes.forEach((acao) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "botao";
+        b.textContent = acao.rotulo;
+        if (acao.vista) {
+          b.addEventListener("click", () => mudarVista(acao.vista));
+        } else {
+          b.addEventListener("click", () => abrir(acao.chave));
+        }
+        acoes.append(b);
+      });
+      corpo.append(acoes);
+    }
+
+    artigo.append(botao, corpo);
+    contentor.append(artigo);
+  });
+
+  const total = passos.length;
+  const concluidos = passos.filter((p) => feitos.has(p.id)).length;
+  $("#prog-" + nome).textContent = `${concluidos} de ${total}`;
+  $("#barra-" + nome).style.width = total ? `${(concluidos / total) * 100}%` : "0%";
+}
+
+async function alternarPasso(nome, id) {
+  const atual = new Set(estado[nome] || []);
+  if (atual.has(id)) atual.delete(id);
+  else atual.add(id);
+  estado[nome] = Array.from(atual);
+  renderizarGuia(nome);
+  try {
+    await api("/api/estado", { metodo: "POST", body: JSON.stringify(estado) });
+  } catch (erro) {
+    toast(erro.message || "Não foi possível guardar o progresso.");
+  }
+}
+
+/* ---------- Navegação ---------- */
+function mudarVista(nome) {
+  $$(".vista").forEach((v) => v.classList.toggle("ativa", v.id === "vista-" + nome));
+  $$(".nav").forEach((b) => b.classList.toggle("ativo", b.dataset.vista === nome));
+  window.scrollTo({ top: 0, behavior: "instant" in window ? "instant" : "auto" });
+}
+
+/* ---------- Verificação ---------- */
+const ROTULO_ESTADO = { ok: "OK", aviso: "Aviso", falha: "Falha", info: "Info" };
+let ultimaVerificacao = null;
+
+function gerarRelatorio(dados, quando) {
+  const linhas = [];
+  linhas.push("PSVR no PC - Relatório de verificação");
+  linhas.push("Data: " + quando.toLocaleString("pt-PT"));
+  linhas.push("Plataforma: " + (dados.plataforma || "desconhecida") + (dados.windows ? "" : " (verificação completa só no Windows)"));
+  if (dados.resumo) {
+    linhas.push(
+      "Resumo: " +
+        ["ok", "aviso", "falha", "info"]
+          .map((chave) => `${(dados.resumo[chave] || 0)} ${(ROTULO_ESTADO[chave] || chave).toLowerCase()}`)
+          .join(", ")
+    );
+  }
+  (dados.grupos || []).forEach((grupo) => {
+    linhas.push("");
+    linhas.push("[" + grupo.nome + "]");
+    grupo.itens.forEach((item) => {
+      linhas.push(`- ${item.titulo}: ${ROTULO_ESTADO[item.estado] || item.estado} - ${item.valor}`);
+      if (item.dica) linhas.push(`  ${item.dica}`);
+    });
+  });
+  return linhas.join("\n");
+}
+
+async function copiarTexto(texto) {
+  if (navigator.clipboard && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(texto);
+      return true;
+    } catch {
+      // continua para o método alternativo
+    }
+  }
+  try {
+    const area = document.createElement("textarea");
+    area.value = texto;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.append(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+async function copiarRelatorio() {
+  if (!ultimaVerificacao) {
+    toast("Faz primeiro uma verificação.");
+    return;
+  }
+  const texto = gerarRelatorio(ultimaVerificacao.dados, ultimaVerificacao.quando);
+  const ok = await copiarTexto(texto);
+  toast(ok ? "Relatório copiado para a área de transferência." : "Não foi possível copiar o relatório.");
+}
+
+function mostrarVerificacao(dados) {
+  const resumo = $("#resumo-verificacao");
+  resumo.hidden = false;
+  resumo.replaceChildren();
+  [
+    ["ok", "OK"],
+    ["aviso", "Avisos"],
+    ["falha", "Falhas"],
+    ["info", "Informações"],
+  ].forEach(([chave, rotulo]) => {
+    const n = (dados.resumo && dados.resumo[chave]) || 0;
+    if (!n) return;
+    const chip = document.createElement("span");
+    chip.className = "chip " + chave;
+    chip.textContent = `${n} ${rotulo.toLowerCase()}`;
+    resumo.append(chip);
+  });
+
+  const contentor = $("#resultado-verificacao");
+  contentor.replaceChildren();
+  (dados.grupos || []).forEach((grupo) => {
+    const secao = document.createElement("section");
+    const h = document.createElement("h2");
+    h.className = "grupo-titulo";
+    h.textContent = grupo.nome;
+    secao.append(h);
+
+    grupo.itens.forEach((item) => {
+      const bloco = document.createElement("div");
+      bloco.className = "verificacao " + item.estado;
+
+      const ponto = document.createElement("span");
+      ponto.className = "ponto";
+      ponto.setAttribute("aria-hidden", "true");
+
+      const corpo = document.createElement("div");
+      corpo.className = "verificacao-corpo";
+
+      const topo = document.createElement("div");
+      topo.className = "verificacao-topo";
+      const titulo = document.createElement("strong");
+      titulo.textContent = item.titulo;
+      const estadoTxt = document.createElement("span");
+      estadoTxt.className = "estado-txt";
+      estadoTxt.textContent = ROTULO_ESTADO[item.estado] || item.estado;
+      topo.append(titulo, estadoTxt);
+
+      const valor = document.createElement("div");
+      valor.className = "verificacao-valor";
+      valor.textContent = item.valor;
+
+      corpo.append(topo, valor);
+      if (item.dica) {
+        const dica = document.createElement("div");
+        dica.className = "verificacao-dica";
+        dica.textContent = item.dica;
+        corpo.append(dica);
+      }
+
+      bloco.append(ponto, corpo);
+      secao.append(bloco);
+    });
+
+    contentor.append(secao);
+  });
+}
+
+async function verificar() {
+  const botao = $("#btn-verificar");
+  botao.disabled = true;
+  botao.textContent = "A verificar…";
+  try {
+    const dados = await api("/api/verificar");
+    mostrarVerificacao(dados);
+    const agora = new Date();
+    ultimaVerificacao = { dados, quando: agora };
+    $("#btn-copiar").disabled = false;
+    $("#quando-verificado").textContent =
+      "Última verificação às " +
+      agora.toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" }) +
+      (dados.windows ? "" : " · verificação completa só no Windows");
+  } catch (erro) {
+    toast(erro.message || "Não foi possível verificar o PC.");
+  } finally {
+    botao.disabled = false;
+    botao.textContent = "Verificar agora";
+  }
+}
+
+/* ---------- Arranque ---------- */
+function ligarEventos() {
+  $$(".nav").forEach((b) => b.addEventListener("click", () => mudarVista(b.dataset.vista)));
+  $("#btn-verificar").addEventListener("click", verificar);
+  $("#btn-copiar").addEventListener("click", copiarRelatorio);
+  $$("[data-abrir]").forEach((b) => b.addEventListener("click", () => abrir(b.dataset.abrir)));
+}
+
+async function iniciar() {
+  ligarEventos();
+  try {
+    const guardado = await api("/api/estado");
+    estado = { psvr: guardado.psvr || [], psvr2: guardado.psvr2 || [] };
+  } catch {
+    estado = { psvr: [], psvr2: [] };
+  }
+  renderizarGuia("psvr");
+  renderizarGuia("psvr2");
+}
+
+iniciar();

@@ -1,0 +1,740 @@
+#!/usr/bin/env python3
+"""PSVR no PC - centro de controlo local para usar o PlayStation VR num PC.
+
+A app corre um servidor local (apenas 127.0.0.1), abre a interface no
+navegador em modo de janela de app e expõe uma API simples para:
+  - guardar o progresso dos guias;
+  - verificar o PC (Windows) para PSVR e PSVR2;
+  - abrir o Steam, o SteamVR e páginas oficiais.
+
+Usa apenas a biblioteca padrão do Python 3.8+.
+"""
+from __future__ import annotations
+
+import argparse
+import ctypes
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import traceback
+import webbrowser
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlparse
+
+APP_NOME = "PSVR no PC"
+VERSAO = "1.0.0"
+PORTA_BASE = 8765
+
+# Ações que a interface pode pedir para abrir. Só esta lista é aceite.
+ACOES = {
+    "steam": "steam://open/main",
+    "steam-install": "https://store.steampowered.com/about/",
+    "steamvr": "steam://rungameid/250820",
+    "steamvr-store": "https://store.steampowered.com/app/250820/",
+    "ivry-store": "https://store.steampowered.com/app/1005971/iVRy_Driver_for_SteamVR_PSVR_Premium_Edition/",
+    "ivry-lite": "https://store.steampowered.com/app/992490/iVRy_Driver_for_SteamVR/",
+    "trinus": "https://trinusvr.com/downloads/trinuspsvr/",
+    "psvr2-app": "steam://rungameid/2580190",
+    "psvr2-store": "https://store.steampowered.com/app/2580190/",
+    "psvr2-adapter": "https://direct.playstation.com/en-us/buy-accessories/playstationvr2-pc-adapter",
+    "psvr2-support": "https://www.playstation.com/en-us/support/hardware/psvr2/",
+    "display": "ms-settings:display",
+    "bluetooth": "ms-settings:bluetooth",
+}
+
+# Ações que abrem uma pasta local (não um URL nem um URI).
+ACOES_PASTA = ("pasta-log",)
+
+_cadeado = threading.Lock()
+
+
+def pasta_web() -> Path:
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        return Path(sys._MEIPASS) / "web"  # type: ignore[attr-defined]
+    return Path(__file__).resolve().parent / "web"
+
+
+def pasta_dados() -> Path:
+    candidatos: list[Path] = []
+    for variavel in ("APPDATA", "XDG_CONFIG_HOME"):
+        base = os.environ.get(variavel)
+        if base:
+            candidatos.append(Path(base) / "psvr-no-pc")
+    candidatos.append(Path.home() / ".config" / "psvr-no-pc")
+    candidatos.append(Path(tempfile.gettempdir()) / "psvr-no-pc")
+    for pasta in candidatos:
+        try:
+            pasta.mkdir(parents=True, exist_ok=True)
+            return pasta
+        except Exception:
+            continue
+    return Path(tempfile.gettempdir())
+
+
+def ficheiro_estado() -> Path:
+    return pasta_dados() / "estado.json"
+
+
+def ficheiro_log() -> Path:
+    return pasta_dados() / "arranque.log"
+
+
+def registar_log(mensagem: str) -> None:
+    """Acrescenta uma linha ao log de arranque. Nunca levanta exceções."""
+    try:
+        caminho = ficheiro_log()
+        try:
+            if caminho.exists() and caminho.stat().st_size > 512 * 1024:
+                caminho.replace(caminho.with_name("arranque.anterior.log"))
+        except Exception:
+            pass
+        linha = f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] {mensagem.rstrip()}\n"
+        with _cadeado:
+            with caminho.open("a", encoding="utf-8") as f:
+                f.write(linha)
+    except Exception:
+        pass
+
+
+def avisar_erro_fatal(mensagem: str) -> None:
+    """No Windows mostra uma caixa de mensagem (com --windowed não há consola)."""
+    if os.name == "nt":
+        try:
+            ctypes.windll.user32.MessageBoxW(0, mensagem, APP_NOME, 0x10)
+        except Exception:
+            pass
+
+
+# ---------------------------------------------------------------------------
+# Estado dos guias (checklists)
+# ---------------------------------------------------------------------------
+
+def ler_estado() -> dict:
+    estado = {"psvr": [], "psvr2": []}
+    try:
+        with _cadeado:
+            dados = json.loads(ficheiro_estado().read_text(encoding="utf-8"))
+        if isinstance(dados, dict):
+            for chave in estado:
+                valor = dados.get(chave)
+                if isinstance(valor, list):
+                    estado[chave] = [str(v) for v in valor]
+    except Exception:
+        pass
+    return estado
+
+
+def guardar_estado(novo: dict) -> dict:
+    estado = ler_estado()
+    for chave in estado:
+        valor = novo.get(chave)
+        if isinstance(valor, list):
+            estado[chave] = [str(v) for v in valor][:100]
+    with _cadeado:
+        ficheiro_estado().write_text(json.dumps(estado, ensure_ascii=False, indent=2), encoding="utf-8")
+    return estado
+
+
+# ---------------------------------------------------------------------------
+# Ações externas
+# ---------------------------------------------------------------------------
+
+def abrir_chave(chave: str) -> tuple[bool, str]:
+    if chave in ACOES_PASTA:
+        if os.name != "nt":
+            return False, "Esta ação só está disponível no Windows."
+        try:
+            pasta = pasta_dados()
+            pasta.mkdir(parents=True, exist_ok=True)
+            os.startfile(str(pasta))  # type: ignore[attr-defined]
+            return True, ""
+        except Exception:
+            return False, "Não consegui abrir a pasta do log."
+
+    alvo = ACOES.get(chave)
+    if not alvo:
+        return False, "Ação desconhecida."
+
+    if alvo.startswith("ms-settings:") and os.name != "nt":
+        return False, "Esta ação só está disponível no Windows."
+
+    if os.name == "nt":
+        try:
+            os.startfile(alvo)  # type: ignore[attr-defined]
+            return True, ""
+        except Exception:
+            if alvo.startswith("http"):
+                webbrowser.open(alvo)
+                return True, ""
+            if alvo.startswith("steam://"):
+                return False, "Não consegui abrir o Steam. Confirma que o Steam está instalado."
+            return False, "Não consegui abrir este destino."
+
+    if alvo.startswith("steam://"):
+        return False, "O Steam só pode ser aberto no Windows."
+    abridor = "open" if sys.platform == "darwin" else "xdg-open"
+    if shutil.which(abridor):
+        subprocess.Popen([abridor, alvo], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return True, ""
+    if alvo.startswith("http"):
+        webbrowser.open(alvo)
+        return True, ""
+    return False, "Não encontrei uma aplicação para abrir este destino."
+
+
+# ---------------------------------------------------------------------------
+# Verificação do PC
+# ---------------------------------------------------------------------------
+
+def _criar_flag_sem_janela() -> int:
+    return 0x08000000 if os.name == "nt" else 0
+
+
+def correr_powershell(script: str, timeout: int = 25) -> str:
+    if os.name != "nt":
+        return ""
+    comando = [
+        "powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+        "-Command", "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " + script,
+    ]
+    try:
+        r = subprocess.run(
+            comando, capture_output=True, text=True, timeout=timeout,
+            encoding="utf-8", errors="replace", creationflags=_criar_flag_sem_janela(),
+        )
+        return r.stdout.strip() if r.returncode == 0 else ""
+    except Exception:
+        return ""
+
+
+def _ram_gb() -> float | None:
+    if os.name == "nt":
+        class MEMORYSTATUSEX(ctypes.Structure):
+            _fields_ = [
+                ("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+            ]
+        try:
+            m = MEMORYSTATUSEX()
+            m.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):
+                return round(m.ullTotalPhys / 1024 ** 3, 1)
+        except Exception:
+            pass
+    try:
+        with open("/proc/meminfo", encoding="utf-8") as f:
+            for linha in f:
+                if linha.startswith("MemTotal:"):
+                    return round(int(linha.split()[1]) / 1024 ** 2, 1)
+    except Exception:
+        pass
+    return None
+
+
+def _contar_monitores() -> int | None:
+    if os.name != "nt":
+        return None
+    try:
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+        total = [0]
+        prototipo = ctypes.WINFUNCTYPE(
+            ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p,
+            ctypes.POINTER(wintypes.RECT), ctypes.c_void_p,
+        )
+
+        def contador(hmonitor, hdc, rect, dados):
+            total[0] += 1
+            return True
+
+        user32.EnumDisplayMonitors(0, 0, prototipo(contador), 0)
+        return total[0] or None
+    except Exception:
+        return None
+
+
+def caminho_steam() -> Path | None:
+    if os.name != "nt":
+        return None
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as chave:
+            valor, _ = winreg.QueryValueEx(chave, "SteamPath")
+            caminho = Path(valor)
+            if caminho.exists():
+                return caminho
+    except Exception:
+        pass
+    for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles")):
+        if not base:
+            continue
+        caminho = Path(base) / "Steam"
+        if caminho.exists():
+            return caminho
+    return None
+
+
+def bibliotecas_steam() -> list[Path]:
+    libs: list[Path] = []
+    steam = caminho_steam()
+    if not steam:
+        return libs
+    libs.append(steam)
+    vdf = steam / "steamapps" / "libraryfolders.vdf"
+    try:
+        texto = vdf.read_text(encoding="utf-8", errors="ignore")
+        for m in re.finditer(r'"path"\s+"([^"]+)"', texto):
+            caminho = Path(m.group(1).replace("\\\\", "\\"))
+            if caminho.exists() and caminho not in libs:
+                libs.append(caminho)
+    except Exception:
+        pass
+    return libs
+
+
+def encontrar_app_steam(appid: int, nomes_pasta: tuple[str, ...] = ()) -> Path | None:
+    for lib in bibliotecas_steam():
+        if (lib / "steamapps" / f"appmanifest_{appid}.acf").exists():
+            return lib / "steamapps" / "common"
+        for nome in nomes_pasta:
+            caminho = lib / "steamapps" / "common" / nome
+            if caminho.exists():
+                return caminho
+    return None
+
+
+def drivers_openvr() -> list[str]:
+    if os.name != "nt":
+        return []
+    ficheiro = Path(os.environ.get("LOCALAPPDATA", "")) / "openvr" / "openvrpaths.vrpath"
+    try:
+        dados = json.loads(ficheiro.read_text(encoding="utf-8", errors="ignore"))
+        return [str(x) for x in dados.get("external_drivers", [])]
+    except Exception:
+        return []
+
+
+def _item(grupo: str, titulo: str, estado: str, valor: str, dica: str = "") -> dict:
+    return {"grupo": grupo, "titulo": titulo, "estado": estado, "valor": valor, "dica": dica}
+
+
+def _verificar_linux() -> list[dict]:
+    itens = [
+        _item("Sistema", "Sistema operativo", "info",
+              f"{platform.system()} {platform.release()} ({platform.machine()})",
+              "A verificação completa só funciona no Windows 10 ou 11. No Windows, esta app testa o Steam, o SteamVR, os drivers e os dispositivos PSVR."),
+    ]
+    ram = _ram_gb()
+    if ram:
+        itens.append(_item("Sistema", "Memória RAM", "ok" if ram >= 8 else "aviso", f"{ram} GB",
+                           "" if ram >= 8 else "O mínimo recomendado é 8 GB."))
+    for titulo, dica in (
+        ("Placa gráfica", "A verificação da placa gráfica só está disponível no Windows."),
+        ("Steam e SteamVR", "A verificação do Steam só está disponível no Windows."),
+        ("Drivers (iVRy / Trinus)", "A verificação dos drivers só está disponível no Windows."),
+        ("App PlayStation VR2", "A verificação da app PSVR2 só está disponível no Windows."),
+        ("Dispositivos PSVR ligados", "A verificação dos dispositivos só está disponível no Windows."),
+        ("Bluetooth", "A verificação do Bluetooth só está disponível no Windows."),
+    ):
+        itens.append(_item("Sistema", titulo, "info", "Só disponível no Windows", dica))
+    return itens
+
+
+def verificar_pc() -> dict:
+    if os.name != "nt":
+        itens = _verificar_linux()
+        grupos: dict[str, list[dict]] = {}
+        for it in itens:
+            grupos.setdefault(it["grupo"], []).append(it)
+        return {
+            "plataforma": platform.system(),
+            "windows": False,
+            "itens": itens,
+            "grupos": [{"nome": g, "itens": v} for g, v in grupos.items()],
+            "resumo": {"ok": 0, "aviso": 0, "falha": 0, "info": len(itens)},
+        }
+
+    itens: list[dict] = []
+
+    # --- Sistema -----------------------------------------------------------
+    build = 0
+    try:
+        build = int(sys.getwindowsversion().build)  # type: ignore[attr-defined]
+    except Exception:
+        pass
+    nome_win = "Windows 11" if build >= 22000 else ("Windows 10" if build >= 10240 else "Windows")
+    itens.append(_item(
+        "Sistema", "Sistema operativo", "ok" if build >= 10240 else "aviso",
+        f"{nome_win} (build {build}, {platform.machine()})",
+        "" if build >= 10240 else "É necessário Windows 10 ou 11 de 64 bits.",
+    ))
+
+    cpu = correr_powershell("(Get-CimInstance Win32_Processor | Select-Object -First 1).Name")
+    itens.append(_item("Sistema", "Processador", "ok" if cpu else "info", cpu or "Não foi possível ler",
+                       "Mínimo para PSVR2: Intel Core i5-7600 ou AMD Ryzen 3 3100 (Zen 2 ou mais recente)."))
+
+    ram = _ram_gb()
+    if ram is None:
+        itens.append(_item("Sistema", "Memória RAM", "info", "Não foi possível ler"))
+    else:
+        itens.append(_item("Sistema", "Memória RAM", "ok" if ram >= 8 else "aviso", f"{ram} GB",
+                           "" if ram >= 8 else "O mínimo para PSVR2 é 8 GB."))
+
+    gpus_raw = correr_powershell(
+        '@(Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name) -join "|"'
+    )
+    gpus = [g.strip() for g in gpus_raw.split("|") if g.strip()] if gpus_raw else []
+    if not gpus:
+        itens.append(_item("Sistema", "Placa gráfica", "info", "Não foi possível ler"))
+    else:
+        basica = all("Microsoft Basic" in g for g in gpus)
+        if basica:
+            estado, dica = "falha", "Instala o driver da placa gráfica (NVIDIA/AMD). Sem ele o SteamVR não funciona."
+        elif any(k in " ".join(gpus).lower() for k in ("nvidia", "geforce", "rtx", "gtx", "radeon", "amd", "arc")):
+            estado, dica = "ok", "Mínimo para PSVR2: GTX 1650 ou RX 5500 XT (ou melhor). Para PSVR original basta uma saída HDMI na placa."
+        else:
+            estado, dica = "aviso", "Pode ser uma placa integrada. Para PSVR2 é precisa uma placa dedicada (GTX 1650 / RX 5500 XT ou melhor)."
+        itens.append(_item("Sistema", "Placa gráfica", estado, " / ".join(gpus), dica))
+
+    monitores = _contar_monitores()
+    if monitores:
+        itens.append(_item(
+            "Sistema", "Ecrãs ligados neste momento", "info", str(monitores),
+            "Para o PSVR original: o visor deve aparecer como segundo ecrã, em «Estender». O monitor principal não deve ser o PSVR.",
+        ))
+
+    bt = correr_powershell(
+        "Get-PnpDevice -Class Bluetooth -PresentOnly -ErrorAction SilentlyContinue | "
+        "Select-Object -First 1 -ExpandProperty FriendlyName"
+    )
+    itens.append(_item(
+        "Sistema", "Bluetooth", "ok" if bt else "aviso",
+        bt or "Não encontrei adaptador Bluetooth",
+        "Necessário para os controladores Sense do PSVR2 (Bluetooth 4.0 ou mais recente). Não é necessário para o PSVR original.",
+    ))
+
+    # --- Steam, SteamVR, drivers e apps ----------------------------------
+    steam = caminho_steam()
+    itens.append(_item("Steam e apps", "Steam", "ok" if steam else "falha",
+                       str(steam) if steam else "Não encontrado",
+                       "" if steam else "Instala o Steam em https://store.steampowered.com/about/"))
+
+    steamvr = encontrar_app_steam(250820, ("SteamVR",))
+    itens.append(_item("Steam e apps", "SteamVR", "ok" if steamvr else "falha",
+                       "Instalado" if steamvr else "Não encontrado",
+                       "" if steamvr else "Instala o SteamVR na Steam (app gratuita)."))
+
+    drivers = drivers_openvr()
+    tem_ivry_driver = any("ivry" in d.lower() for d in drivers)
+    tem_trinus_driver = any("trinus" in d.lower() for d in drivers)
+
+    pastas_ivry: list[str] = []
+    pastas_trinus: list[str] = []
+    for lib in bibliotecas_steam():
+        comum = lib / "steamapps" / "common"
+        if comum.exists():
+            try:
+                for filho in comum.iterdir():
+                    nome = filho.name.lower()
+                    if nome.startswith("ivry"):
+                        pastas_ivry.append(filho.name)
+                    if nome.startswith("trinus"):
+                        pastas_trinus.append(filho.name)
+            except Exception:
+                pass
+    ivry_instalado = bool(pastas_ivry) or tem_ivry_driver
+    itens.append(_item(
+        "Steam e apps", "iVRy (driver PSVR)", "ok" if ivry_instalado else "aviso",
+        ("Instalado" + (f" ({', '.join(sorted(set(pastas_ivry)))})" if pastas_ivry else "")) if ivry_instalado else "Não encontrado",
+        "" if ivry_instalado else "Necessário para o PSVR original (ou usa o Trinus PSVR).",
+    ))
+
+    trinus_instalado = tem_trinus_driver or bool(pastas_trinus)
+    if not trinus_instalado:
+        for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles")):
+            if base and (Path(base) / "Trinus PSVR").exists():
+                trinus_instalado = True
+                break
+    itens.append(_item(
+        "Steam e apps", "Trinus PSVR (alternativa)", "ok" if trinus_instalado else "info",
+        "Instalado" if trinus_instalado else "Não encontrado",
+        "" if trinus_instalado else "Alternativa ao iVRy para o PSVR original. Opcional.",
+    ))
+
+    psvr2_app = encontrar_app_steam(2580190, ("PlayStation VR2 App", "PlayStation VR2"))
+    itens.append(_item(
+        "Steam e apps", "App PlayStation VR2", "ok" if psvr2_app else "info",
+        "Instalada" if psvr2_app else "Não encontrada",
+        "" if psvr2_app else "Necessária para o PSVR2. É gratuita na Steam.",
+    ))
+
+    # --- Dispositivos -----------------------------------------------------
+    saida = correr_powershell(
+        "Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | "
+        "Where-Object { $_.FriendlyName -match 'PS ?VR|PlayStation.*(VR|Camera)|PS4 Camera|PS Move|VirtualLink' } | "
+        "ForEach-Object { ($_.Status.ToString() + ': ' + $_.FriendlyName) }"
+    )
+    dispositivos = [linha.strip() for linha in saida.splitlines() if linha.strip()]
+    dispositivos = sorted(set(dispositivos))[:8]
+    itens.append(_item(
+        "Dispositivos", "Dispositivos PlayStation VR ligados", "ok" if dispositivos else "aviso",
+        " | ".join(dispositivos) if dispositivos else "Nenhum encontrado",
+        "" if dispositivos else "Liga a caixa de processamento (PSVR) ou o adaptador (PSVR2) por USB e volta a verificar. Isto é normal se ainda não estiveres a usá-los.",
+    ))
+
+    grupos: dict[str, list[dict]] = {}
+    for it in itens:
+        grupos.setdefault(it["grupo"], []).append(it)
+    resumo = {"ok": 0, "aviso": 0, "falha": 0, "info": 0}
+    for it in itens:
+        resumo[it["estado"]] = resumo.get(it["estado"], 0) + 1
+    return {
+        "plataforma": "Windows",
+        "windows": True,
+        "itens": itens,
+        "grupos": [{"nome": g, "itens": v} for g, v in grupos.items()],
+        "resumo": resumo,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Servidor local
+# ---------------------------------------------------------------------------
+
+TIPOS = {
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".ico": "image/x-icon",
+}
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "PSVRnoPC/" + VERSAO
+
+    def log_message(self, formato, *args):  # silencia o registo no terminal
+        return
+
+    def _json(self, codigo: int, dados: dict) -> None:
+        corpo = json.dumps(dados, ensure_ascii=False).encode("utf-8")
+        self.send_response(codigo)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(corpo)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(corpo)
+
+    def _estatico(self, caminho_rel: str) -> None:
+        base = pasta_web().resolve()
+        alvo = (base / caminho_rel).resolve()
+        if base != alvo and base not in alvo.parents:
+            self.send_error(403)
+            return
+        if not alvo.is_file():
+            self.send_error(404)
+            return
+        try:
+            corpo = alvo.read_bytes()
+        except Exception:
+            self.send_error(500)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", TIPOS.get(alvo.suffix.lower(), "application/octet-stream"))
+        self.send_header("Content-Length", str(len(corpo)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(corpo)
+
+    def _ler_json(self) -> dict:
+        try:
+            tamanho = int(self.headers.get("Content-Length") or 0)
+            if tamanho <= 0 or tamanho > 1_000_000:
+                return {}
+            dados = json.loads(self.rfile.read(tamanho).decode("utf-8"))
+            return dados if isinstance(dados, dict) else {}
+        except Exception:
+            return {}
+
+    def do_GET(self):
+        caminho = urlparse(self.path).path
+        if caminho in ("/", "/index.html"):
+            self._estatico("index.html")
+        elif caminho == "/api/estado":
+            self._json(200, ler_estado())
+        elif caminho == "/api/verificar":
+            try:
+                self._json(200, verificar_pc())
+            except Exception:
+                registar_log("ERRO NA VERIFICAÇÃO DO PC\n" + traceback.format_exc())
+                self._json(500, {"erro": "Não foi possível concluir a verificação. Detalhes em " + str(ficheiro_log())})
+        elif caminho == "/api/info":
+            self._json(200, {"app": APP_NOME, "versao": VERSAO, "acoes": sorted(list(ACOES) + list(ACOES_PASTA))})
+        elif caminho.startswith("/api/"):
+            self._json(404, {"erro": "Rota desconhecida."})
+        else:
+            self._estatico(caminho.lstrip("/"))
+
+    def do_POST(self):
+        caminho = urlparse(self.path).path
+        dados = self._ler_json()
+        if caminho == "/api/estado":
+            try:
+                self._json(200, guardar_estado(dados))
+            except Exception:
+                self._json(500, {"erro": "Não foi possível guardar o progresso."})
+        elif caminho == "/api/abrir":
+            if not self.headers.get("X-PSVR-No-PC"):
+                self._json(403, {"erro": "Pedido inválido."})
+                return
+            chave = str(dados.get("chave", ""))
+            ok, mensagem = abrir_chave(chave)
+            self._json(200 if ok else 400, {"ok": ok, "mensagem": mensagem})
+        else:
+            self._json(404, {"erro": "Rota desconhecida."})
+
+
+# ---------------------------------------------------------------------------
+# Arranque
+# ---------------------------------------------------------------------------
+
+def escolher_porta(preferida: int, anfitriao: str = "127.0.0.1") -> int:
+    import socket
+    for porta in range(preferida, preferida + 25):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                s.bind((anfitriao, porta))
+                return porta
+            except OSError:
+                continue
+    raise RuntimeError("Não há portas livres para iniciar a app.")
+
+
+def abrir_janela(url: str) -> None:
+    if os.name == "nt":
+        candidatos = [
+            os.environ.get("ProgramFiles(x86)", "") + r"\Microsoft\Edge\Application\msedge.exe",
+            os.environ.get("ProgramFiles", "") + r"\Microsoft\Edge\Application\msedge.exe",
+            os.environ.get("ProgramFiles", "") + r"\Google\Chrome\Application\chrome.exe",
+            os.environ.get("ProgramFiles(x86)", "") + r"\Google\Chrome\Application\chrome.exe",
+            os.environ.get("LOCALAPPDATA", "") + r"\Google\Chrome\Application\chrome.exe",
+        ]
+        for exe in candidatos:
+            if exe and Path(exe).exists():
+                try:
+                    subprocess.Popen([exe, f"--app={url}", "--window-size=1200,800"])
+                    return
+                except Exception:
+                    pass
+    webbrowser.open(url)
+
+
+def _dizer(texto: str) -> None:
+    """Escreve no terminal quando ele existe (com --windowed não existe)."""
+    if sys.stdout:
+        try:
+            print(texto)
+        except Exception:
+            pass
+
+
+class Servidor(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        registar_log("ERRO AO TRATAR UM PEDIDO\n" + traceback.format_exc())
+
+
+def _erro_nao_apanhado(tipo, valor, tb) -> None:
+    if issubclass(tipo, KeyboardInterrupt):
+        return
+    texto = "".join(traceback.format_exception(tipo, valor, tb))
+    registar_log("ERRO NÃO APANHADO\n" + texto)
+    avisar_erro_fatal(
+        "A app encontrou um erro inesperado e vai fechar.\n\nDetalhes em:\n" + str(ficheiro_log())
+    )
+
+
+def _erro_thread(args) -> None:
+    if args.exc_type is SystemExit:
+        return
+    nome = args.thread.name if args.thread else "?"
+    texto = "".join(traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback))
+    registar_log(f"ERRO NUMA TAREFA EM SEGUNDO PLANO ({nome})\n" + texto)
+
+
+def _executar(args) -> int:
+    congelado = "sim" if getattr(sys, "frozen", False) else "não"
+    registar_log(
+        f"Arranque: {APP_NOME} {VERSAO} | Python {platform.python_version()} | "
+        f"{platform.platform()} | congelado={congelado}"
+    )
+
+    if args.verificar:
+        _dizer(json.dumps(verificar_pc(), ensure_ascii=False, indent=2))
+        return 0
+
+    porta = escolher_porta(args.port, args.host)
+    url = f"http://127.0.0.1:{porta}/"
+    servidor = Servidor((args.host, porta), Handler)
+
+    _dizer(f"{APP_NOME} {VERSAO}")
+    _dizer(f"A correr em {url}")
+    _dizer("Fecha esta janela (ou CTRL+C) para parar a app.")
+    if getattr(sys, "frozen", False):
+        _dizer(f"Registo de erros: {ficheiro_log()}")
+    registar_log(f"Servidor pronto em {url}")
+
+    if not args.no_browser:
+        threading.Timer(0.4, abrir_janela, args=(url,)).start()
+
+    try:
+        servidor.serve_forever()
+    except KeyboardInterrupt:
+        _dizer("\nA app foi fechada.")
+        registar_log("App fechada pelo utilizador (CTRL+C).")
+    finally:
+        servidor.server_close()
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=APP_NOME)
+    parser.add_argument("--port", type=int, default=PORTA_BASE, help="Porta local (predefinição: 8765)")
+    parser.add_argument("--host", default="127.0.0.1", help="Endereço de escuta (predefinição: 127.0.0.1, só este PC)")
+    parser.add_argument("--no-browser", action="store_true", help="Não abrir a janela automaticamente")
+    parser.add_argument("--verificar", action="store_true", help="Só verificar o PC e mostrar o resultado")
+    args = parser.parse_args()
+
+    sys.excepthook = _erro_nao_apanhado
+    threading.excepthook = _erro_thread
+
+    try:
+        return _executar(args)
+    except SystemExit:
+        raise
+    except Exception:
+        texto = traceback.format_exc()
+        registar_log("ERRO FATAL NO ARRANQUE\n" + texto)
+        avisar_erro_fatal(
+            "O PSVR no PC não conseguiu arrancar.\n\nDetalhes em:\n" + str(ficheiro_log())
+        )
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
