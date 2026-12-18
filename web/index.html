@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PSVR no PC</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%234c8dff'/%3E%3Cpath d='M5 9a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2.6a1.6 1.6 0 0 1-1.4-.8l-.4-.7h-3.2l-.4.7a1.6 1.6 0 0 1-1.4.8H7a2 2 0 0 0-2-2V9Z' fill='none' stroke='%23fff' stroke-width='1.6'/%3E%3Ccircle cx='9' cy='11' r='1.4' fill='%23fff'/%3E%3Ccircle cx='15' cy='11' r='1.4' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="marca">
+        <div class="logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 9a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3h-3.2a2 2 0 0 1-1.7-.95l-.6-1.05h-3l-.6 1.05A2 2 0 0 1 8.2 17H6a3 3 0 0 1-3-3V9Z"/>
+            <circle cx="8" cy="11" r="1.6"/>
+            <circle cx="16" cy="11" r="1.6"/>
+          </svg>
+        </div>
+        <div>
+          <strong>PSVR no PC</strong>
+          <span>Centro de controlo</span>
+        </div>
+      </div>
+
+      <nav aria-label="Secções">
+        <button class="nav ativo" data-vista="psvr" type="button">
+          <span class="nav-num">1</span> Guia PSVR (PS4)
+        </button>
+        <button class="nav" data-vista="psvr2" type="button">
+          <span class="nav-num">2</span> Guia PSVR2
+        </button>
+        <button class="nav" data-vista="verificar" type="button">
+          <span class="nav-num">3</span> Verificar PC
+        </button>
+        <button class="nav" data-vista="problemas" type="button">
+          <span class="nav-num">4</span> Problemas
+        </button>
+      </nav>
+
+      <div class="rodape">
+        <span>v1.0.0</span>
+        <span>Funciona offline</span>
+      </div>
+    </aside>
+
+    <main>
+      <!-- PSVR original -->
+      <section id="vista-psvr" class="vista ativa">
+        <header class="cabecalho">
+          <div class="etiquetas">
+            <span class="etiqueta aviso">Suporte não oficial</span>
+            <span class="etiqueta">Óculos VR da PS4 · caixa de processamento</span>
+          </div>
+          <h1>Jogar no PC com os óculos VR da PS4</h1>
+          <p class="intro">
+            O PSVR da PS4 (o modelo com caixa de processamento) não tem suporte oficial da Sony no PC.
+            O caminho mais usado é o <strong>iVRy</strong> (driver para o SteamVR), com o <strong>Trinus PSVR</strong>
+            como alternativa. O visor mostra a imagem e a orientação da cabeça; os controladores Move e o
+            rastreio total precisam de hardware ou software extra.
+          </p>
+        </header>
+
+        <div class="requisitos">
+          <h3>Do que precisas</h3>
+          <ul>
+            <li>Óculos PSVR da PS4 e a caixa de processamento que vem com eles</li>
+            <li>Os cabos originais: HDMI, USB e o cabo do visor</li>
+            <li>PC com Windows 10 ou 11 e uma saída HDMI na placa gráfica</li>
+            <li>Steam e SteamVR (gratuitos)</li>
+            <li>iVRy (versão PSVR) ou Trinus PSVR</li>
+            <li>Um comando (gamepad) para começar a jogar</li>
+          </ul>
+        </div>
+
+        <div class="progresso" aria-hidden="true">
+          <div class="progresso-topo"><span>Progresso</span><span id="prog-psvr">0 de 0</span></div>
+          <div class="barra"><div class="barra-fill" id="barra-psvr"></div></div>
+        </div>
+
+        <div id="lista-psvr" class="passos"></div>
+
+        <div class="nota">
+                      <strong>Nota:</strong> o iVRy é um programa pago na Steam (tem versão de demonstração).
+          O Trinus PSVR também tem custo. Verifica a compatibilidade antes de comprares.
+          O adaptador do PSVR2 não serve para os óculos da PS4.
+        </div>
+      </section>
+
+      <!-- PSVR2 -->
+      <section id="vista-psvr2" class="vista">
+        <header class="cabecalho">
+          <div class="etiquetas">
+            <span class="etiqueta ok">Suporte oficial da Sony</span>
+            <span class="etiqueta">PSVR2 · com adaptador para PC</span>
+          </div>
+          <h1>Jogar no PC com o PSVR2</h1>
+          <p class="intro">
+            O PSVR2 funciona no Windows com o <strong>adaptador oficial PlayStation VR2 para PC</strong>,
+            um cabo DisplayPort 1.4 e as apps <strong>SteamVR</strong> e <strong>PlayStation VR2 App</strong>.
+            No PC perdes HDR, seguimento dos olhos, vibração do headset e gatilhos adaptativos.
+          </p>
+        </header>
+
+        <div class="requisitos">
+          <h3>Requisitos mínimos</h3>
+          <ul>
+            <li>Windows 10 ou 11 de 64 bits</li>
+            <li>Intel Core i5-7600 ou AMD Ryzen 3 3100 (Zen 2 ou mais recente)</li>
+            <li>8 GB de RAM</li>
+            <li>NVIDIA GeForce GTX 1650 / AMD Radeon RX 5500 XT ou melhor</li>
+            <li>Saída DisplayPort 1.4 e porta USB 3.0</li>
+            <li>Bluetooth 4.0 ou mais recente (para os controladores Sense)</li>
+          </ul>
+        </div>
+
+        <div class="progresso" aria-hidden="true">
+          <div class="progresso-topo"><span>Progresso</span><span id="prog-psvr2">0 de 0</span></div>
+          <div class="barra"><div class="barra-fill" id="barra-psvr2"></div></div>
+        </div>
+
+        <div id="lista-psvr2" class="passos"></div>
+
+        <div class="nota">
+          <strong>Nota:</strong> o adaptador (cerca de 60 €) vende-se à parte e o cabo DisplayPort não vem na caixa.
+          A disponibilidade pode variar. Existe também o iVRy PSVR2, em versão beta e não oficial.
+        </div>
+      </section>
+
+      <!-- Verificar PC -->
+      <section id="vista-verificar" class="vista">
+        <header class="cabecalho">
+          <h1>Verificar o PC</h1>
+          <p class="intro">
+            A app testa o sistema, a placa gráfica, o Steam e o SteamVR, os drivers e os dispositivos
+            PlayStation VR ligados por USB. A verificação completa corre no Windows.
+          </p>
+        </header>
+
+        <div class="acoes-vista">
+          <button id="btn-verificar" class="botao principal" type="button">Verificar agora</button>
+          <button id="btn-copiar" class="botao" type="button" disabled>Copiar relatório</button>
+          <span id="quando-verificado" class="quando"></span>
+        </div>
+
+        <div id="resumo-verificacao" class="resumo" hidden></div>
+        <div id="resultado-verificacao" class="resultado"></div>
+      </section>
+
+      <!-- Problemas -->
+      <section id="vista-problemas" class="vista">
+        <header class="cabecalho">
+          <h1>Problemas comuns</h1>
+          <p class="intro">Clica numa pergunta para ver a solução.</p>
+        </header>
+
+        <div class="faq">
+          <details>
+            <summary>A app não abre (PSVR no PC.exe)</summary>
+            <p>Se a app falhar ao arrancar, os detalhes ficam no ficheiro de log <code>%APPDATA%\psvr-no-pc\arranque.log</code> (por exemplo, <code>C:\Users\O_teu_nome\AppData\Roaming\psvr-no-pc\arranque.log</code>). Para o abrir, carrega nas teclas <strong>Windows + R</strong>, escreve <code>%APPDATA%\psvr-no-pc</code> e prime Enter. Depois abre o <code>arranque.log</code> com o Bloco de Notas.</p>
+            <p>Quando pedires ajuda, envia <strong>o texto todo do <code>arranque.log</code></strong>: abre o ficheiro, seleciona tudo, copia e cola na mensagem. Se o ficheiro não existir, diz isso e explica o que acontece ao abrir a app (por exemplo, se aparece uma caixa de mensagem). Se na mesma pasta existir um <code>arranque.anterior.log</code>, envia também esse.</p>
+            <button class="botao pequeno" data-abrir="pasta-log" type="button">Abrir pasta do log</button>
+          </details>
+          <details>
+            <summary>O headset não aparece no SteamVR (PSVR original)</summary>
+            <p>Confirma que o HDMI da caixa está ligado diretamente a uma saída HDMI da placa gráfica, sem adaptadores. Abre o iVRy pelo botão «Jogar» do Steam para instalar os drivers e reinicia o SteamVR.</p>
+            <button class="botao pequeno" data-abrir="steam" type="button">Abrir Steam</button>
+          </details>
+          <details>
+            <summary>A imagem aparece duplicada ou o rato some-se</summary>
+            <p>O PSVR não pode ser o ecrã principal nem estar em «Duplicar». Nas definições de ecrã do Windows, seleciona o PSVR e escolhe <strong>Estender</strong>. Define o monitor normal como principal.</p>
+            <button class="botao pequeno" data-abrir="display" type="button">Definições de ecrã</button>
+          </details>
+          <details>
+            <summary>O ecrã fica preto</summary>
+            <p>Testa outro cabo HDMI e outra saída da placa gráfica. O monitor ou TV tem de estar ligado diretamente ao PC, nunca à saída «TV out» da caixa de processamento.</p>
+          </details>
+          <details>
+            <summary>Os controladores Move não funcionam</summary>
+            <p>O PSVR original não dá controladores rastreados no PC só com o iVRy. Para começar, usa um comando (gamepad) em jogos compatíveis. Para controladores, precisas de software extra (por exemplo, Driver4VR) e de uma câmara PlayStation, ou de controladores próprios de PC VR.</p>
+          </details>
+          <details>
+            <summary>No PSVR2, os controladores Sense não ligam</summary>
+            <p>Confirma que o PC tem Bluetooth 4.0 ou mais recente e emparelha os controladores nas definições de Bluetooth do Windows. Afasta outros dispositivos Bluetooth e atualiza o firmware na app PlayStation VR2.</p>
+            <button class="botao pequeno" data-abrir="bluetooth" type="button">Definições de Bluetooth</button>
+          </details>
+          <details>
+            <summary>O adaptador PSVR2 não é reconhecido</summary>
+            <p>Liga o cabo USB do adaptador diretamente a uma porta USB 3.0 do PC, sem hub nem extensão. Usa um cabo DisplayPort 1.4 certificado ligado à placa gráfica, não à placa-mãe.</p>
+            <button class="botao pequeno" data-abrir="psvr2-support" type="button">Ajuda da Sony</button>
+          </details>
+          <details>
+            <summary>A verificação não encontra dispositivos PlayStation VR</summary>
+            <p>Liga a caixa de processamento (PSVR) ou o adaptador (PSVR2) por USB antes de clicares em «Verificar agora». Em Linux, macOS ou num PC sem os dispositivos ligados, essa verificação não encontra nada.</p>
+            <button class="botao pequeno" data-abrir="steamvr" type="button">Iniciar SteamVR</button>
+          </details>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>
