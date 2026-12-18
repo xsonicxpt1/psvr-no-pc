@@ -1,0 +1,25 @@
+name: importar
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  importar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Importar ficheiros do programa
+        run: |
+          set -euo pipefail
+          curl -fsSL -A "Mozilla/5.0" -o /tmp/psvr.zip.enc "https://tmpfiles.org/dl/1797628506.563ec9a24f055289/wUAPBp76l9nf/psvr.zip.enc"
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -in /tmp/psvr.zip.enc -out /tmp/psvr.zip -pass pass:559e1367d56893e634c1c89c78b4764b
+          echo "40ec862bb98f969e23910f255030c9582f0760a097d2ba995e951f4772c701fa  /tmp/psvr.zip" | sha256sum -c -
+          rm -rf /tmp/psvr-extrair
+          mkdir -p /tmp/psvr-extrair
+          unzip -q /tmp/psvr.zip -d /tmp/psvr-extrair
+          cp -r /tmp/psvr-extrair/. .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "Publicar ficheiros do programa (importados)"
+          git push
