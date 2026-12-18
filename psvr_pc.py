@@ -31,7 +31,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 APP_NOME = "PSVR no PC"
-VERSAO = "1.2.0"
+VERSAO = "1.3.0"
 PORTA_BASE = 8765
 
 # Ações que a interface pode pedir para abrir. Só esta lista é aceite.
