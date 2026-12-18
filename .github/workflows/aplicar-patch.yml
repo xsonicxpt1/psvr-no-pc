@@ -14,6 +14,7 @@ jobs:
           cat .transporte/psvr-patch-* | gunzip -c > /tmp/patch.diff
           git apply --check /tmp/patch.diff
           git apply /tmp/patch.diff
+          git checkout HEAD -- .github/workflows/build-exe.yml
           rm -rf .transporte
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
