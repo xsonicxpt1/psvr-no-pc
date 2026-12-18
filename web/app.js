@@ -50,8 +50,11 @@ const GUIAS = {
     {
       id: "configurar-steamvr",
       titulo: "Inicia o SteamVR e configura a área",
-      html: "Abre o SteamVR, corre a configuração da área e escolhe <strong>«Só de pé» (Standing Only)</strong>. O PSVR da PS4 só dá orientação (3DoF): a cabeça roda, mas o jogo não segue os teus passos. Se olhares para o lado errado, usa «Recentrar posição» (Reset Seated Position).",
-      acoes: [{ chave: "steamvr", rotulo: "Iniciar SteamVR" }],
+      html: "Abre o SteamVR e clica em <strong>«Configuração da área»</strong> para abrir a janela de configuração da área do SteamVR. Escolhe <strong>«Só de pé» (Standing Only)</strong>. O PSVR da PS4 só dá orientação (3DoF): a cabeça roda, mas o jogo não segue os teus passos. Se olhares para o lado errado, usa «Recentrar posição» (Reset Seated Position).",
+      acoes: [
+        { chave: "steamvr", rotulo: "Iniciar SteamVR" },
+        { chave: "config-area-steamvr", rotulo: "Configuração da área" },
+      ],
     },
     {
       id: "jogar",

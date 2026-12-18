@@ -16,7 +16,7 @@ Para instalar sem Python, descarrega o instalador `PSVR-no-PC-Setup.exe` na pág
 
 ## O que a app faz
 
-- **Guia PSVR (PS4)** (original, com caixa de processamento): 10 passos com o iVRy ou o Trinus PSVR — confirmar o modelo, ligar a caixa (HDMI «HDMI PS4», USB, visor), primeira execução e calibração, ecrã do PSVR (1920×1080) e som pelos fones do visor (USB), SteamVR «Só de pé», comando, controladores com rastreio (Driver4VR com controladores Move e câmara PlayStation, ou controladores de PC VR) e uma lista curta de jogos/demos gratuitos (Senza Peso, Allumette, INVASION!, VRChat, War Thunder) com botões para as páginas da Steam. A checklist fica guardada.
+- **Guia PSVR (PS4)** (original, com caixa de processamento): 10 passos com o iVRy ou o Trinus PSVR — confirmar o modelo, ligar a caixa (HDMI «HDMI PS4», USB, visor), primeira execução e calibração, ecrã do PSVR (1920×1080) e som pelos fones do visor (USB), SteamVR «Só de pé» (com botão para abrir a configuração da área do SteamVR), comando, controladores com rastreio (Driver4VR com controladores Move e câmara PlayStation, ou controladores de PC VR) e uma lista curta de jogos/demos gratuitos (Senza Peso, Allumette, INVASION!, VRChat, War Thunder) com botões para as páginas da Steam. A checklist fica guardada.
 - **Guia PSVR2**: passos com o adaptador oficial da Sony, SteamVR e a app PlayStation VR2.
 - **Verificar PC**: testa Windows, RAM, placa gráfica, ecrãs ligados (e se o PSVR aparece como ecrã), saída de som, Bluetooth, Steam, SteamVR, iVRy (Premium/Lite)/Trinus, app PSVR2 e dispositivos PlayStation VR e da Sony ligados por USB.
 - **Copiar relatório**: na vista «Verificar PC», o botão «Copiar relatório» copia o resultado da última verificação para a área de transferência, pronto a colar quando pedires ajuda. O relatório é texto simples e inclui:
@@ -25,7 +25,7 @@ Para instalar sem Python, descarrega o instalador `PSVR-no-PC-Setup.exe` na pág
   - cada grupo de verificações (Sistema, Steam e apps, Dispositivos) com o título, o estado, o valor e a dica de cada item.
   O botão só fica ativo depois de fazeres uma verificação.
 - **Problemas**: soluções para os erros mais comuns, incluindo onde está o log de arranque e o que enviar quando a app não abre. A entrada «A app não abre» tem o botão «Abrir pasta do log», que abre `%APPDATA%\psvr-no-pc` no Explorador do Windows. Há também respostas para o som nos fones do PSVR, o visor que não aparece como ecrã no Windows, o SteamVR que não encontra o headset e a imagem a rodar.
-- Botões que abrem o Steam, o SteamVR, as páginas oficiais, as definições de ecrã/som/Bluetooth do Windows e a pasta do log. O botão «Reiniciar SteamVR» fecha os processos do SteamVR e abre-o de novo.
+- Botões que abrem o Steam, o SteamVR, as páginas oficiais, as definições de ecrã/som/Bluetooth do Windows e a pasta do log. O botão «Reiniciar SteamVR» fecha os processos do SteamVR e abre-o de novo. O botão «Configuração da área» abre a janela de configuração da área do SteamVR.
 
 ## Se a app não arrancar (registo de erros)
 

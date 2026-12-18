@@ -31,7 +31,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 APP_NOME = "PSVR no PC"
-VERSAO = "1.3.0"
+VERSAO = "1.4.0"
 PORTA_BASE = 8765
 
 # Ações que a interface pode pedir para abrir. Só esta lista é aceite.
@@ -61,7 +61,7 @@ ACOES = {
 ACOES_PASTA = ("pasta-log",)
 
 # Ações especiais: fecham e voltam a abrir um programa.
-ACOES_ESPECIAIS = ("reiniciar-steamvr",)
+ACOES_ESPECIAIS = ("reiniciar-steamvr", "config-area-steamvr")
 
 _cadeado = threading.Lock()
 
@@ -185,6 +185,24 @@ def abrir_chave(chave: str) -> tuple[bool, str]:
             return True, "SteamVR fechado e a abrir de novo."
         except Exception:
             return False, "Fechei o SteamVR, mas não consegui abri-lo. Inicia-o pelo Steam."
+
+    if chave == "config-area-steamvr":
+        if os.name != "nt":
+            return False, "Esta ação só está disponível no Windows."
+        candidatos = (
+            Path("steamapps") / "common" / "SteamVR" / "tools" / "steamvr_room_setup" / "win64" / "steamvr_room_setup.exe",
+            Path("steamapps") / "common" / "SteamVR" / "bin" / "win64" / "vrsetup.exe",
+        )
+        for lib in bibliotecas_steam():
+            for rel in candidatos:
+                exe = lib / rel
+                if exe.exists():
+                    try:
+                        os.startfile(str(exe))  # type: ignore[attr-defined]
+                        return True, "A abrir a configuração da área do SteamVR."
+                    except Exception:
+                        return False, "Não consegui abrir a configuração da área do SteamVR."
+        return False, "Não encontrei a configuração da área. Abre o SteamVR e usa o menu do SteamVR > Configuração da área."
 
     alvo = ACOES.get(chave)
     if not alvo:
