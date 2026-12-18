@@ -24,4 +24,4 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create v1.2.0 "instalador/PSVR-no-PC-Setup.exe" "dist/PSVR no PC.exe" --title "PSVR no PC 1.2.0" --notes "Versao 1.2.0 - guia PSVR (PS4) com lista de jogos e demos gratuitos (Senza Peso, Allumette, INVASION!, VRChat, War Thunder) e botoes para as paginas da Steam."
+        run: gh release create v1.3.0 "instalador/PSVR-no-PC-Setup.exe" "dist/PSVR no PC.exe" --title "PSVR no PC 1.3.0" --notes "Versao 1.3.0 - novo passo no guia PSVR (PS4) sobre controladores com rastreio (Driver4VR com controladores Move e camara PlayStation, ou controladores de PC VR)."
