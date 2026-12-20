@@ -5,7 +5,8 @@ A app corre um servidor local (apenas 127.0.0.1), abre a interface no
 navegador em modo de janela de app e expõe uma API simples para:
   - guardar o progresso dos guias;
   - verificar o PC (Windows) para PSVR e PSVR2;
-  - abrir o Steam, o SteamVR e páginas oficiais.
+  - abrir o Steam, o SteamVR e páginas oficiais;
+  - descarregar e instalar a nova versão da app a partir do GitHub.
 
 Usa apenas a biblioteca padrão do Python 3.8+.
 """
@@ -13,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import ctypes
+import hashlib
 import json
 import os
 import platform
@@ -24,6 +26,8 @@ import tempfile
 import threading
 import time
 import traceback
+import urllib.error
+import urllib.request
 import webbrowser
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -31,8 +35,13 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 APP_NOME = "PSVR no PC"
-VERSAO = "1.5.0"
+VERSAO = "1.6.0"
 PORTA_BASE = 8765
+
+# Repositório público no GitHub, de onde vêm as versões novas.
+REPO_GITHUB = "xsonicxpt1/psvr-no-pc"
+URL_ULTIMA_RELEASE = f"https://api.github.com/repos/{REPO_GITHUB}/releases/latest"
+NOME_INSTALADOR = "PSVR-no-PC-Setup.exe"
 
 # Ações que a interface pode pedir para abrir. Só esta lista é aceite.
 ACOES = {
@@ -238,6 +247,159 @@ def abrir_chave(chave: str) -> tuple[bool, str]:
         webbrowser.open(alvo)
         return True, ""
     return False, "Não encontrei uma aplicação para abrir este destino."
+
+
+# ---------------------------------------------------------------------------
+# Atualização da app (GitHub Releases)
+# ---------------------------------------------------------------------------
+
+class ErroAtualizacao(Exception):
+    pass
+
+
+def _versao_numero(texto: str) -> tuple[int, ...] | None:
+    """Converte «v1.6.0» ou «1.6.0» em (1, 6, 0). Devolve None se não for válida."""
+    m = re.fullmatch(r"v?(\d+(?:\.\d+)*)", (texto or "").strip())
+    if not m:
+        return None
+    return tuple(int(parte) for parte in m.group(1).split("."))
+
+
+def _pedido_github(url: str, timeout: int = 15):
+    pedido = urllib.request.Request(url, headers={
+        "User-Agent": f"PSVR-no-PC/{VERSAO}",
+        "Accept": "application/vnd.github+json",
+    })
+    return urllib.request.urlopen(pedido, timeout=timeout)
+
+
+def _erro_rede(erro: Exception) -> str:
+    if isinstance(erro, urllib.error.HTTPError):
+        return f"O GitHub respondeu com o erro {erro.code}. Tenta outra vez mais tarde."
+    return "Sem ligação ao GitHub. Confirma a internet e tenta outra vez."
+
+
+def consultar_atualizacao() -> dict:
+    """Consulta a última release no GitHub. Nunca levanta exceções."""
+    resultado = {
+        "versao_atual": VERSAO,
+        "versao_nova": None,
+        "disponivel": False,
+        "url": "",
+        "tamanho": 0,
+        "sha256": "",
+        "erro": "",
+    }
+    try:
+        with _pedido_github(URL_ULTIMA_RELEASE, timeout=10) as resp:
+            dados = json.loads(resp.read(1_000_000).decode("utf-8"))
+        if not isinstance(dados, dict):
+            raise ErroAtualizacao("Resposta inválida do GitHub.")
+        nova = _versao_numero(str(dados.get("tag_name") or ""))
+        atual = _versao_numero(VERSAO)
+        if not nova or not atual:
+            raise ErroAtualizacao("A release do GitHub tem uma versão inválida.")
+        resultado["versao_nova"] = ".".join(str(n) for n in nova)
+        if nova <= atual:
+            return resultado
+        asset = None
+        for item in dados.get("assets") or []:
+            if isinstance(item, dict) and item.get("name") == NOME_INSTALADOR:
+                asset = item
+                break
+        if not asset:
+            raise ErroAtualizacao("A nova versão não tem instalador para Windows.")
+        url = str(asset.get("browser_download_url") or "")
+        if not url.startswith(f"https://github.com/{REPO_GITHUB}/releases/download/"):
+            raise ErroAtualizacao("O endereço do instalador não é válido.")
+        resultado["url"] = url
+        try:
+            resultado["tamanho"] = int(asset.get("size") or 0)
+        except (TypeError, ValueError):
+            resultado["tamanho"] = 0
+        digest = str(asset.get("digest") or "")
+        if digest.lower().startswith("sha256:"):
+            resultado["sha256"] = digest[7:].strip().lower()
+        resultado["disponivel"] = True
+    except ErroAtualizacao as erro:
+        resultado["erro"] = str(erro)
+    except Exception as erro:
+        resultado["erro"] = _erro_rede(erro)
+    return resultado
+
+
+def _descarregar_instalador(info: dict) -> tuple[Path | None, str]:
+    pasta = Path(tempfile.gettempdir()) / "psvr-no-pc-update"
+    try:
+        if pasta.exists():
+            shutil.rmtree(pasta, ignore_errors=True)
+        pasta.mkdir(parents=True, exist_ok=True)
+    except Exception:
+        return None, "Não consegui preparar a pasta para a atualização."
+    destino = pasta / NOME_INSTALADOR
+    resumo = hashlib.sha256()
+    total = 0
+    try:
+        with _pedido_github(info["url"], timeout=30) as resp, destino.open("wb") as saida:
+            while True:
+                bloco = resp.read(64 * 1024)
+                if not bloco:
+                    break
+                total += len(bloco)
+                if total > 300 * 1024 * 1024:
+                    raise ErroAtualizacao("O instalador é demasiado grande.")
+                resumo.update(bloco)
+                saida.write(bloco)
+    except ErroAtualizacao as erro:
+        shutil.rmtree(pasta, ignore_errors=True)
+        return None, str(erro)
+    except Exception as erro:
+        shutil.rmtree(pasta, ignore_errors=True)
+        return None, _erro_rede(erro)
+    if info.get("tamanho") and total != info["tamanho"]:
+        shutil.rmtree(pasta, ignore_errors=True)
+        return None, "O download ficou incompleto. Tenta outra vez."
+    if info.get("sha256") and resumo.hexdigest().lower() != info["sha256"]:
+        shutil.rmtree(pasta, ignore_errors=True)
+        return None, "O instalador transferido não é válido. Tenta outra vez."
+    return destino, ""
+
+
+def _fechar_para_instalar(servidor) -> None:
+    time.sleep(1.2)
+    try:
+        servidor.shutdown()
+    except Exception:
+        pass
+
+
+def instalar_atualizacao(servidor=None) -> dict:
+    """Descarrega o instalador da última release, confirma-o e abre-o em modo silencioso."""
+    info = consultar_atualizacao()
+    if info["erro"]:
+        return {"ok": False, "mensagem": info["erro"], "versao": ""}
+    if not info["disponivel"]:
+        return {"ok": False, "mensagem": f"Já tens a versão mais recente ({VERSAO}).", "versao": info["versao_atual"]}
+    nova = info["versao_nova"]
+    if os.name != "nt":
+        return {"ok": False, "mensagem": "A instalação automática só está disponível no Windows.", "versao": nova}
+    instalador, erro = _descarregar_instalador(info)
+    if not instalador:
+        return {"ok": False, "mensagem": erro, "versao": nova}
+    try:
+        subprocess.Popen(
+            [str(instalador), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART",
+             "/CLOSEAPPLICATIONS", "/FORCECLOSEAPPLICATIONS"],
+            close_fds=True,
+            creationflags=getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
+        )
+    except Exception:
+        registar_log("ERRO AO ABRIR O INSTALADOR\n" + traceback.format_exc())
+        return {"ok": False, "mensagem": "Não consegui abrir o instalador.", "versao": nova}
+    registar_log(f"Atualização descarregada ({VERSAO} -> {nova}). A fechar a app para instalar.")
+    if servidor is not None:
+        threading.Thread(target=_fechar_para_instalar, args=(servidor,), daemon=True).start()
+    return {"ok": True, "mensagem": f"A instalar a versão {nova}… A app vai fechar e abrir de novo.", "versao": nova}
 
 
 # ---------------------------------------------------------------------------
@@ -708,6 +870,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(500, {"erro": "Não foi possível concluir a verificação. Detalhes em " + str(ficheiro_log())})
         elif caminho == "/api/info":
             self._json(200, {"app": APP_NOME, "versao": VERSAO, "acoes": sorted(list(ACOES) + list(ACOES_PASTA) + list(ACOES_ESPECIAIS))})
+        elif caminho == "/api/atualizacao":
+            self._json(200, consultar_atualizacao())
         elif caminho.startswith("/api/"):
             self._json(404, {"erro": "Rota desconhecida."})
         else:
@@ -728,6 +892,17 @@ class Handler(BaseHTTPRequestHandler):
             chave = str(dados.get("chave", ""))
             ok, mensagem = abrir_chave(chave)
             self._json(200 if ok else 400, {"ok": ok, "mensagem": mensagem})
+        elif caminho == "/api/atualizar":
+            if not self.headers.get("X-PSVR-No-PC"):
+                self._json(403, {"erro": "Pedido inválido."})
+                return
+            try:
+                resultado = instalar_atualizacao(self.server)
+            except Exception:
+                registar_log("ERRO NA ATUALIZAÇÃO\n" + traceback.format_exc())
+                self._json(500, {"erro": "Não foi possível atualizar a app. Detalhes em " + str(ficheiro_log())})
+                return
+            self._json(200, resultado)
         else:
             self._json(404, {"erro": "Rota desconhecida."})
 

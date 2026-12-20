@@ -1,6 +1,6 @@
 ; Instalador do PSVR no PC (Inno Setup 6)
 #define MyAppName "PSVR no PC"
-#define MyAppVersion "1.5.0"
+#define MyAppVersion "1.6.0"
 #define MyAppExeName "PSVR no PC.exe"
 
 [Setup]
@@ -12,6 +12,7 @@ DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
+RestartApplications=no
 OutputDir=instalador
 OutputBaseFilename=PSVR-no-PC-Setup
 Compression=lzma2
@@ -34,3 +35,4 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "Abrir o {#MyAppName}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait; Check: WizardSilent

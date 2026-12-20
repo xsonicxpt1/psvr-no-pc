@@ -17,6 +17,7 @@ Para instalar sem Python, descarrega o instalador `PSVR-no-PC-Setup.exe` na pág
 ## O que a app faz
 
 - **Guia PSVR (PS4)** (original, com caixa de processamento): 10 passos com o iVRy ou o Trinus PSVR — confirmar o modelo, ligar a caixa (HDMI «HDMI PS4», USB, visor), primeira execução e calibração, ecrã do PSVR (1920×1080) e som pelos fones do visor (USB), SteamVR «Só de pé» (com botão para abrir a configuração da área do SteamVR), comando, controladores com rastreio (Driver4VR com controladores Move e câmara PlayStation, ou controladores de PC VR) e uma lista curta de jogos/demos gratuitos (Senza Peso, Allumette, INVASION!, VRChat, War Thunder, Colosse, Buzz Aldrin, Poly Runner VR, VR Flush, DeoVR) com botões para as páginas da Steam. A checklist fica guardada.
+- **Atualizar app**: na barra lateral, o botão «Atualizar app» consulta a última versão no GitHub. Se houver uma nova, descarrega o instalador, confirma-o e instala-o sozinho: a app fecha e volta a abrir já atualizada. A instalação automática só funciona no Windows.
 - **Guia PSVR2**: passos com o adaptador oficial da Sony, SteamVR e a app PlayStation VR2.
 - **Verificar PC**: testa Windows, RAM, placa gráfica, ecrãs ligados (e se o PSVR aparece como ecrã), saída de som, Bluetooth, Steam, SteamVR, iVRy (Premium/Lite)/Trinus, app PSVR2 e dispositivos PlayStation VR e da Sony ligados por USB.
 - **Copiar relatório**: na vista «Verificar PC», o botão «Copiar relatório» copia o resultado da última verificação para a área de transferência, pronto a colar quando pedires ajuda. O relatório é texto simples e inclui:
@@ -41,7 +42,7 @@ O log guarda, com data e hora, cada arranque, os erros não apanhados, as falhas
 
 - O **PSVR original (PS4)** não tem suporte oficial da Sony no PC. Precisa da caixa de processamento e de software de terceiros, como o iVRy (pago, na Steam) ou o Trinus PSVR. O visor aparece no Windows como um ecrã 1920×1080 (por vezes «SIE HMD») e dá imagem e orientação (3DoF: roda com a cabeça, mas não segue passos). Os fones do visor recebem o som pela caixa de processamento (USB). Controladores Move e rastreio total precisam de hardware/software extra. O adaptador do PSVR2 não serve para o PSVR da PS4.
 - O **PSVR2** é oficialmente suportado no PC pela Sony, mas precisa do **adaptador PlayStation VR2 para PC** (vendido à parte) e de um cabo **DisplayPort 1.4** (não incluído). No PC perde HDR, seguimento dos olhos, vibração do headset e gatilhos adaptativos.
-- A app só se liga a `127.0.0.1` (o teu próprio PC). Não envia dados para a internet.
+- A app só aceita ligações de `127.0.0.1` (o teu próprio PC). Não envia dados pessoais. Só se liga ao GitHub (para consultar e descarregar versões novas) quando clicas no botão «Atualizar app».
 
 ## Desenvolvimento
 

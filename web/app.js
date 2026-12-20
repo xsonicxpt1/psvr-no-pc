@@ -151,7 +151,7 @@ function toast(mensagem) {
 async function api(caminho, opcoes = {}) {
   const headers = Object.assign({}, opcoes.headers || {});
   if (opcoes.body) headers["Content-Type"] = "application/json";
-  if (opcoes.metodo === "POST" && caminho === "/api/abrir") headers["X-PSVR-No-PC"] = "1";
+  if (opcoes.metodo === "POST" && (caminho === "/api/abrir" || caminho === "/api/atualizar")) headers["X-PSVR-No-PC"] = "1";
   const resp = await fetch(caminho, { method: opcoes.metodo || "GET", headers, body: opcoes.body });
   let dados = null;
   try { dados = await resp.json(); } catch { dados = null; }
@@ -168,6 +168,48 @@ async function abrir(chave) {
     else if (r.mensagem) toast(r.mensagem);
   } catch (erro) {
     toast(erro.message || "Não foi possível abrir.");
+  }
+}
+
+/* ---------- Atualização ---------- */
+async function atualizarApp() {
+  const botao = $("#btn-atualizar");
+  const estadoEl = $("#estado-atualizacao");
+  const definirEstado = (texto, classe = "") => {
+    estadoEl.textContent = texto;
+    estadoEl.className = "estado-atualizacao" + (classe ? " " + classe : "");
+  };
+  const terminar = () => {
+    botao.disabled = false;
+    botao.textContent = "Atualizar app";
+  };
+  botao.disabled = true;
+  botao.textContent = "A verificar…";
+  definirEstado("");
+  try {
+    const info = await api("/api/atualizacao");
+    if (info.erro) throw new Error(info.erro);
+    if (!info.disponivel) {
+      definirEstado(`Já tens a versão mais recente (v${info.versao_atual}).`);
+      toast("Já tens a versão mais recente.");
+      terminar();
+      return;
+    }
+    botao.textContent = "A transferir…";
+    definirEstado(`A transferir a versão ${info.versao_nova}…`, "ok");
+    const r = await api("/api/atualizar", { metodo: "POST", body: JSON.stringify({ versao: info.versao_nova }) });
+    if (!r.ok) throw new Error(r.mensagem || "Não foi possível atualizar a app.");
+    botao.textContent = "A instalar…";
+    definirEstado(r.mensagem || `A instalar a versão ${info.versao_nova}… A app vai fechar e abrir de novo.`, "ok");
+    toast("A app vai fechar e abrir de novo já atualizada.");
+    setTimeout(() => {
+      try { window.close(); } catch { /* ignora */ }
+    }, 1500);
+  } catch (erro) {
+    const mensagem = erro.message || "Não foi possível atualizar a app.";
+    definirEstado(mensagem, "erro");
+    toast(mensagem);
+    terminar();
   }
 }
 
@@ -408,6 +450,7 @@ function ligarEventos() {
   $$(".nav").forEach((b) => b.addEventListener("click", () => mudarVista(b.dataset.vista)));
   $("#btn-verificar").addEventListener("click", verificar);
   $("#btn-copiar").addEventListener("click", copiarRelatorio);
+  $("#btn-atualizar").addEventListener("click", atualizarApp);
   $$("[data-abrir]").forEach((b) => b.addEventListener("click", () => abrir(b.dataset.abrir)));
 }
 
