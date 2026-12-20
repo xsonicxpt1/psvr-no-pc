@@ -24,4 +24,4 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create v1.5.0 "instalador/PSVR-no-PC-Setup.exe" "dist/PSVR no PC.exe" --title "PSVR no PC 1.5.0" --notes "Versao 1.5.0 - mais 5 jogos e demos gratuitos no passo de jogos do guia PSVR (PS4) - Colosse, Buzz Aldrin, Poly Runner VR, VR Flush e DeoVR - com botoes para a Steam."
+        run: gh release create v1.6.0 "instalador/PSVR-no-PC-Setup.exe" "dist/PSVR no PC.exe" --title "PSVR no PC 1.6.0" --notes "Versao 1.6.0 - botao Atualizar app na barra lateral. Descarrega a nova versao do GitHub, confirma o ficheiro e instala-a sozinho. A app fecha e volta a abrir ja atualizada."
