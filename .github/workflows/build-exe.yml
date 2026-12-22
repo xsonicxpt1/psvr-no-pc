@@ -24,4 +24,4 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create v1.7.0 "instalador/PSVR-no-PC-Setup.exe" "dist/PSVR no PC.exe" --title "PSVR no PC 1.7.0" --notes "Versao 1.7.0 - verificacao do PC mais rapida (testes em paralelo), sugestoes de proximos passos no resultado, progresso na barra lateral, passo de desempenho no guia PSVR e correcoes (iVRy sem Steam e mensagens de erro)."
+        run: gh release create v1.7.1 "instalador/PSVR-no-PC-Setup.exe" "dist/PSVR no PC.exe" --title "PSVR no PC 1.7.1" --notes "Versao 1.7.1 - corrige o resumo da verificacao (conta os avisos e os OK, tambem fora do Windows). Resultado dos testes no browser sem Windows."
