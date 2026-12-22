@@ -36,7 +36,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 APP_NOME = "PSVR no PC"
-VERSAO = "1.7.0"
+VERSAO = "1.7.1"
 PORTA_BASE = 8765
 
 # Repositório público no GitHub, de onde vêm as versões novas.
@@ -624,6 +624,13 @@ def _sugestoes(itens: list[dict]) -> list[dict]:
     return sugestoes
 
 
+def _resumo_estados(itens: list[dict]) -> dict:
+    resumo = {"ok": 0, "aviso": 0, "falha": 0, "info": 0}
+    for it in itens:
+        resumo[it["estado"]] = resumo.get(it["estado"], 0) + 1
+    return resumo
+
+
 def verificar_pc() -> dict:
     if os.name != "nt":
         itens = _verificar_linux()
@@ -635,7 +642,7 @@ def verificar_pc() -> dict:
             "windows": False,
             "itens": itens,
             "grupos": [{"nome": g, "itens": v} for g, v in grupos.items()],
-            "resumo": {"ok": 0, "aviso": 0, "falha": 0, "info": len(itens)},
+            "resumo": _resumo_estados(itens),
             "sugestoes": [],
         }
 
@@ -832,15 +839,12 @@ def verificar_pc() -> dict:
     grupos: dict[str, list[dict]] = {}
     for it in itens:
         grupos.setdefault(it["grupo"], []).append(it)
-    resumo = {"ok": 0, "aviso": 0, "falha": 0, "info": 0}
-    for it in itens:
-        resumo[it["estado"]] = resumo.get(it["estado"], 0) + 1
     return {
         "plataforma": "Windows",
         "windows": True,
         "itens": itens,
         "grupos": [{"nome": g, "itens": v} for g, v in grupos.items()],
-        "resumo": resumo,
+        "resumo": _resumo_estados(itens),
         "sugestoes": _sugestoes(itens),
     }
 

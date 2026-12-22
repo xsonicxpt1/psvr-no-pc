@@ -373,17 +373,19 @@ function mostrarVerificacao(dados) {
   const resumo = $("#resumo-verificacao");
   resumo.hidden = false;
   resumo.replaceChildren();
-  [
-    ["ok", "OK"],
-    ["aviso", "Avisos"],
-    ["falha", "Falhas"],
-    ["info", "Informações"],
-  ].forEach(([chave, rotulo]) => {
+  const ROTULO_CHIP = {
+    ok: ["OK", "OK"],
+    aviso: ["aviso", "avisos"],
+    falha: ["falha", "falhas"],
+    info: ["informação", "informações"],
+  };
+  ["ok", "aviso", "falha", "info"].forEach((chave) => {
     const n = (dados.resumo && dados.resumo[chave]) || 0;
     if (!n) return;
     const chip = document.createElement("span");
     chip.className = "chip " + chave;
-    chip.textContent = `${n} ${rotulo.toLowerCase()}`;
+    const [singular, plural] = ROTULO_CHIP[chave];
+    chip.textContent = `${n} ${n === 1 ? singular : plural}`;
     resumo.append(chip);
   });
 
