@@ -29,13 +29,14 @@ import traceback
 import urllib.error
 import urllib.request
 import webbrowser
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
 APP_NOME = "PSVR no PC"
-VERSAO = "1.6.0"
+VERSAO = "1.7.0"
 PORTA_BASE = 8765
 
 # Repositório público no GitHub, de onde vêm as versões novas.
@@ -589,6 +590,40 @@ def _verificar_linux() -> list[dict]:
     return itens
 
 
+def _em_paralelo(tarefas: dict) -> dict:
+    """Corre várias funções ao mesmo tempo (ex.: comandos PowerShell) e devolve os resultados."""
+    resultados: dict = {}
+    if not tarefas:
+        return resultados
+    with ThreadPoolExecutor(max_workers=min(8, len(tarefas)), thread_name_prefix="verificar") as executor:
+        futuros = {nome: executor.submit(funcao) for nome, funcao in tarefas.items()}
+        for nome, futuro in futuros.items():
+            try:
+                resultados[nome] = futuro.result()
+            except Exception:
+                resultados[nome] = None
+    return resultados
+
+
+def _sugestoes(itens: list[dict]) -> list[dict]:
+    """Botões de ação para os problemas encontrados na verificação."""
+    por_titulo = {it["titulo"]: it for it in itens}
+    sugestoes: list[dict] = []
+
+    def juntar(titulo: str, chave: str, rotulo: str) -> None:
+        item = por_titulo.get(titulo)
+        if item and item["estado"] in ("falha", "aviso"):
+            if all(s["chave"] != chave for s in sugestoes):
+                sugestoes.append({"chave": chave, "rotulo": rotulo})
+
+    juntar("Steam", "steam-install", "Obter o Steam")
+    juntar("SteamVR", "steamvr-store", "Instalar SteamVR")
+    juntar("iVRy (driver PSVR)", "ivry-store", "iVRy PSVR (Steam)")
+    juntar("iVRy (driver PSVR)", "trinus", "Trinus PSVR")
+    juntar("PSVR detetado como ecrã", "display", "Definições de ecrã")
+    return sugestoes
+
+
 def verificar_pc() -> dict:
     if os.name != "nt":
         itens = _verificar_linux()
@@ -601,9 +636,43 @@ def verificar_pc() -> dict:
             "itens": itens,
             "grupos": [{"nome": g, "itens": v} for g, v in grupos.items()],
             "resumo": {"ok": 0, "aviso": 0, "falha": 0, "info": len(itens)},
+            "sugestoes": [],
         }
 
     itens: list[dict] = []
+
+    # Os comandos PowerShell são a parte lenta: correm todos ao mesmo tempo.
+    dados = _em_paralelo({
+        "cpu": lambda: correr_powershell("(Get-CimInstance Win32_Processor | Select-Object -First 1).Name"),
+        "gpus": lambda: correr_powershell(
+            '@(Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name) -join "|"'
+        ),
+        "ecras": _ecras_detalhe,
+        "bt": lambda: correr_powershell(
+            "Get-PnpDevice -Class Bluetooth -PresentOnly -ErrorAction SilentlyContinue | "
+            "Select-Object -First 1 -ExpandProperty FriendlyName"
+        ),
+        "dispositivos": lambda: correr_powershell(
+            "Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | "
+            "Where-Object { $_.FriendlyName -match 'PS ?VR|PlayStation.*(VR|Camera)|PS4 Camera|PS Move|VirtualLink' } | "
+            "ForEach-Object { ($_.Status.ToString() + ': ' + $_.FriendlyName) }"
+        ),
+        "sony": lambda: correr_powershell(
+            "Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | "
+            "Where-Object { $_.InstanceId -match 'VID_054C' } | "
+            "ForEach-Object { ($_.Status.ToString() + ': ' + $_.FriendlyName) }"
+        ),
+        "som": lambda: correr_powershell(
+            "Get-CimInstance Win32_SoundDevice -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }"
+        ),
+    })
+    cpu = str(dados.get("cpu") or "")
+    gpus_raw = str(dados.get("gpus") or "")
+    ecras = dados.get("ecras") or []
+    bt = str(dados.get("bt") or "")
+    saida = str(dados.get("dispositivos") or "")
+    saida_sony = str(dados.get("sony") or "")
+    som = str(dados.get("som") or "")
 
     # --- Sistema -----------------------------------------------------------
     build = 0
@@ -618,7 +687,6 @@ def verificar_pc() -> dict:
         "" if build >= 10240 else "É necessário Windows 10 ou 11 de 64 bits.",
     ))
 
-    cpu = correr_powershell("(Get-CimInstance Win32_Processor | Select-Object -First 1).Name")
     itens.append(_item("Sistema", "Processador", "ok" if cpu else "info", cpu or "Não foi possível ler",
                        "Mínimo para PSVR2: Intel Core i5-7600 ou AMD Ryzen 3 3100 (Zen 2 ou mais recente)."))
 
@@ -629,9 +697,6 @@ def verificar_pc() -> dict:
         itens.append(_item("Sistema", "Memória RAM", "ok" if ram >= 8 else "aviso", f"{ram} GB",
                            "" if ram >= 8 else "O mínimo para PSVR2 é 8 GB."))
 
-    gpus_raw = correr_powershell(
-        '@(Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name) -join "|"'
-    )
     gpus = [g.strip() for g in gpus_raw.split("|") if g.strip()] if gpus_raw else []
     if not gpus:
         itens.append(_item("Sistema", "Placa gráfica", "info", "Não foi possível ler"))
@@ -645,7 +710,8 @@ def verificar_pc() -> dict:
             estado, dica = "aviso", "Pode ser uma placa integrada. Para PSVR2 é precisa uma placa dedicada (GTX 1650 / RX 5500 XT ou melhor)."
         itens.append(_item("Sistema", "Placa gráfica", estado, " / ".join(gpus), dica))
 
-    ecras = _ecras_detalhe()
+    if not isinstance(ecras, list):
+        ecras = []
     if ecras:
         nomes_ecras = []
         for fabricante, nome in ecras:
@@ -672,10 +738,6 @@ def verificar_pc() -> dict:
                 "Para o PSVR original: o visor deve aparecer como segundo ecrã, em «Estender». O monitor principal não deve ser o PSVR.",
             ))
 
-    bt = correr_powershell(
-        "Get-PnpDevice -Class Bluetooth -PresentOnly -ErrorAction SilentlyContinue | "
-        "Select-Object -First 1 -ExpandProperty FriendlyName"
-    )
     itens.append(_item(
         "Sistema", "Bluetooth", "ok" if bt else "aviso",
         bt or "Não encontrei adaptador Bluetooth",
@@ -711,7 +773,7 @@ def verificar_pc() -> dict:
                         pastas_trinus.append(filho.name)
             except Exception:
                 pass
-        ivry_premium = app_instalado_steam(1005971) or tem_ivry_driver
+    ivry_premium = app_instalado_steam(1005971) or tem_ivry_driver
     ivry_base = app_instalado_steam(992490) or bool(pastas_ivry)
     ivry_instalado = ivry_premium or ivry_base
     if ivry_premium:
@@ -745,11 +807,6 @@ def verificar_pc() -> dict:
     ))
 
     # --- Dispositivos -----------------------------------------------------
-    saida = correr_powershell(
-        "Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | "
-        "Where-Object { $_.FriendlyName -match 'PS ?VR|PlayStation.*(VR|Camera)|PS4 Camera|PS Move|VirtualLink' } | "
-        "ForEach-Object { ($_.Status.ToString() + ': ' + $_.FriendlyName) }"
-    )
     dispositivos = [linha.strip() for linha in saida.splitlines() if linha.strip()]
     dispositivos = sorted(set(dispositivos))[:8]
     itens.append(_item(
@@ -758,11 +815,6 @@ def verificar_pc() -> dict:
         "" if dispositivos else "Liga a caixa de processamento (PSVR) ou o adaptador (PSVR2) por USB e volta a verificar. Isto é normal se ainda não estiveres a usá-los.",
     ))
 
-    saida_sony = correr_powershell(
-        "Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | "
-        "Where-Object { $_.InstanceId -match 'VID_054C' } | "
-        "ForEach-Object { ($_.Status.ToString() + ': ' + $_.FriendlyName) }"
-    )
     sony = sorted(set(linha.strip() for linha in saida_sony.splitlines() if linha.strip()))[:8]
     itens.append(_item(
         "Dispositivos", "Dispositivos USB da Sony (caixa PSVR)", "ok" if sony else "info",
@@ -770,9 +822,6 @@ def verificar_pc() -> dict:
         "A caixa de processamento do PSVR é um dispositivo USB da Sony. Um comando DualShock 4 também pode aparecer: ignora. Se não vês a caixa, liga o cabo USB da caixa diretamente a uma porta USB do PC (sem hub).",
     ))
 
-    som = correr_powershell(
-        "Get-CimInstance Win32_SoundDevice -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }"
-    )
     dispositivos_som = [linha.strip() for linha in som.splitlines() if linha.strip()][:6]
     itens.append(_item(
         "Dispositivos", "Saída de som", "info",
@@ -792,6 +841,7 @@ def verificar_pc() -> dict:
         "itens": itens,
         "grupos": [{"nome": g, "itens": v} for g, v in grupos.items()],
         "resumo": resumo,
+        "sugestoes": _sugestoes(itens),
     }
 
 

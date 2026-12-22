@@ -83,6 +83,11 @@ const GUIAS = {
         { chave: "jogo-deovr", rotulo: "DeoVR (Steam)" },
       ],
     },
+    {
+      id: "desempenho",
+      titulo: "Melhora o desempenho",
+      html: "Se a imagem saltar ou o jogo ficar lento: fecha programas em segundo plano (browsers, outros jogos, gravações); no SteamVR, abre as <strong>Definições</strong> e deixa a resolução de renderização em <strong>100%</strong> (sobe só se o PC aguentar); usa o ecrã do PSVR a <strong>90 Hz</strong> nas definições de ecrã do Windows; liga o HDMI da caixa <strong>direto à placa gráfica</strong> (sem hubs nem adaptadores) e atualiza o driver da placa. Mantém também a janela do jogo em primeiro plano (<strong>Alt+Tab</strong>).",
+    },
   ],
   psvr2: [
     {
@@ -156,7 +161,7 @@ async function api(caminho, opcoes = {}) {
   let dados = null;
   try { dados = await resp.json(); } catch { dados = null; }
   if (!resp.ok) {
-    throw new Error((dados && dados.erro) || "O pedido falhou.");
+    throw new Error((dados && (dados.erro || dados.mensagem)) || "O pedido falhou.");
   }
   return dados;
 }
@@ -271,6 +276,11 @@ function renderizarGuia(nome) {
   const concluidos = passos.filter((p) => feitos.has(p.id)).length;
   $("#prog-" + nome).textContent = `${concluidos} de ${total}`;
   $("#barra-" + nome).style.width = total ? `${(concluidos / total) * 100}%` : "0%";
+  const naBarra = $("#nav-prog-" + nome);
+  if (naBarra) {
+    naBarra.textContent = total ? `${concluidos}/${total}` : "";
+    naBarra.classList.toggle("completo", total > 0 && concluidos === total);
+  }
 }
 
 async function alternarPasso(nome, id) {
@@ -309,6 +319,9 @@ function gerarRelatorio(dados, quando) {
           .map((chave) => `${(dados.resumo[chave] || 0)} ${(ROTULO_ESTADO[chave] || chave).toLowerCase()}`)
           .join(", ")
     );
+  }
+  if (dados.sugestoes && dados.sugestoes.length) {
+    linhas.push("Próximos passos: " + dados.sugestoes.map((s) => s.rotulo).join(", "));
   }
   (dados.grupos || []).forEach((grupo) => {
     linhas.push("");
@@ -373,6 +386,26 @@ function mostrarVerificacao(dados) {
     chip.textContent = `${n} ${rotulo.toLowerCase()}`;
     resumo.append(chip);
   });
+
+  const sugestoesEl = $("#sugestoes-verificacao");
+  sugestoesEl.replaceChildren();
+  const sugestoes = dados.sugestoes || [];
+  sugestoesEl.hidden = !sugestoes.length;
+  if (sugestoes.length) {
+    const tituloSug = document.createElement("strong");
+    tituloSug.textContent = "Próximos passos";
+    const listaSug = document.createElement("div");
+    listaSug.className = "sugestoes-acoes";
+    sugestoes.forEach((s) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "botao";
+      b.textContent = s.rotulo;
+      b.addEventListener("click", () => abrir(s.chave));
+      listaSug.append(b);
+    });
+    sugestoesEl.append(tituloSug, listaSug);
+  }
 
   const contentor = $("#resultado-verificacao");
   contentor.replaceChildren();

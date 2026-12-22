@@ -27,9 +27,11 @@
       <nav aria-label="Secções">
         <button class="nav ativo" data-vista="psvr" type="button">
           <span class="nav-num">1</span> Guia PSVR (PS4)
+          <span class="nav-prog" id="nav-prog-psvr"></span>
         </button>
         <button class="nav" data-vista="psvr2" type="button">
           <span class="nav-num">2</span> Guia PSVR2
+          <span class="nav-prog" id="nav-prog-psvr2"></span>
         </button>
         <button class="nav" data-vista="verificar" type="button">
           <span class="nav-num">3</span> Verificar PC
@@ -45,7 +47,7 @@
       </div>
 
       <div class="rodape">
-        <span>v1.6.0</span>
+        <span>v1.7.0</span>
         <span>Funciona offline</span>
       </div>
     </aside>
@@ -151,6 +153,7 @@
         </div>
 
         <div id="resumo-verificacao" class="resumo" hidden></div>
+        <div id="sugestoes-verificacao" class="sugestoes" hidden></div>
         <div id="resultado-verificacao" class="resultado"></div>
       </section>
 
@@ -162,6 +165,14 @@
         </header>
 
         <div class="faq">
+          <details>
+            <summary>Como atualizo a app para a versão mais recente</summary>
+            <p>Na barra lateral, clica em <strong>«Atualizar app»</strong>. A app vai ao GitHub, descarrega a versão nova, confirma o ficheiro e instala-a sozinha: fecha e volta a abrir já atualizada. Só funciona no Windows. Se já tiveres a última versão, a app avisa-te.</p>
+          </details>
+          <details>
+            <summary>O Windows mostra um aviso ao abrir o instalador (SmartScreen)</summary>
+            <p>O instalador não tem assinatura digital paga, por isso o Windows pode mostrar a mensagem «O Windows protegeu o seu PC». Clica em <strong>«Mais informações»</strong> e depois em <strong>«Executar mesmo assim»</strong>. O ficheiro vem da página de Releases do GitHub.</p>
+          </details>
           <details>
             <summary>Não sai som pelos fones do PSVR</summary>
             <p>A caixa de processamento envia o som para os fones do visor pela ligação USB. Nas definições de som do Windows, escolhe como saída o dispositivo USB da caixa (pode chamar-se «USB Audio Device» ou «PSVR») e sobe o volume. Se não aparecer, liga a caixa diretamente a uma porta USB do PC e volta a ligar.</p>

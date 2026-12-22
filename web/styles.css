@@ -112,6 +112,17 @@ nav { display: flex; flex-direction: column; gap: 4px; }
 
 .nav.ativo .nav-num { background: var(--azul); color: #fff; }
 
+.nav-prog {
+  margin-left: auto;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--suave);
+  font-variant-numeric: tabular-nums;
+}
+
+.nav-prog:empty { display: none; }
+.nav-prog.completo { color: var(--verde); }
+
 .atualizacao {
   margin-top: auto;
   padding: 12px 8px 0;
@@ -304,6 +315,23 @@ button:focus-visible, summary:focus-visible {
 .quando { font-size: 0.84rem; color: var(--suave); }
 
 .resumo { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.resumo[hidden] { display: none; }
+
+.sugestoes {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(76, 141, 255, 0.35);
+  background: rgba(76, 141, 255, 0.08);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.sugestoes[hidden] { display: none; }
+.sugestoes strong { font-size: 0.9rem; }
+.sugestoes-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
 
 .chip {
   padding: 5px 12px;
@@ -437,6 +465,7 @@ button:focus-visible, summary:focus-visible {
   .marca { padding: 0 4px 10px; }
   nav { flex-direction: row; flex-wrap: wrap; }
   .nav { width: auto; padding: 8px 10px; font-size: 0.86rem; }
+  .nav-prog { margin-left: 4px; }
   .atualizacao { margin-top: 12px; }
   .rodape { display: none; }
   main { padding: 22px 16px 48px; }
