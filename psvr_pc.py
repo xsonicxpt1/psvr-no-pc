@@ -36,7 +36,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 APP_NOME = "PSVR no PC"
-VERSAO = "1.7.1"
+VERSAO = "1.8.0"
 PORTA_BASE = 8765
 
 # Repositório público no GitHub, de onde vêm as versões novas.
@@ -561,6 +561,240 @@ def drivers_openvr() -> list[str]:
         return []
 
 
+# ---------------------------------------------------------------------------
+# Diagnóstico do log do SteamVR
+# ---------------------------------------------------------------------------
+
+# Cada regra procura um problema conhecido nas linhas do log. A chave (quando
+# existe) indica o botão de ação que a interface pode mostrar.
+REGRAS_LOG_STEAMVR: list[dict] = [
+    {
+        "padrao": r"ivry.*(licen[cs]e|trial|demo|not registered|unlicensed|expired)|"
+                  r"(licen[cs]e|trial|demo|unlicensed|expired).*ivry",
+        "titulo": "iVRy sem licença ou em demonstração",
+        "causa": "O iVRy está a correr em versão Lite/demonstração ou a licença não foi aceite.",
+        "solucao": "Abre o iVRy pelo Steam, confirma a licença Premium (ou usa a versão Lite com as limitações) e reinicia o SteamVR.",
+        "chave": "ivry-store",
+        "rotulo": "iVRy PSVR (Steam)",
+    },
+    {
+        "padrao": r"(fail(ed)?|error|unable|could not|couldn't|cannot).{0,60}driver|"
+                  r"driver.{0,40}(fail(ed)?|error|not loaded|rejected|missing)",
+        "titulo": "Um driver do SteamVR não carregou",
+        "causa": "O SteamVR não conseguiu carregar um driver (por exemplo, o iVRy ou o Trinus).",
+        "solucao": "Abre o iVRy ou o Trinus pelo Steam com o visor ligado, atualiza-o e reinicia o SteamVR. Se o erro continuar, reinstala o driver.",
+        "chave": "steam",
+        "rotulo": "Abrir Steam",
+    },
+    {
+        "padrao": r"(could not|couldn't|unable to|cannot|can't|failed to)\s+"
+                  r"(find|detect|locate|connect|initiali[sz]e).{0,40}(hmd|headset|psvr|playstation\s*vr)|"
+                  r"(hmd|headset|psvr|playstation\s*vr).{0,40}(not found|not detected|not connected|missing|offline)|"
+                  r"no\s+(hmd|headset|psvr)\s*(found|detected|connected)",
+        "titulo": "O SteamVR não encontrou o visor",
+        "causa": "O SteamVR arrancou, mas não detetou o PSVR.",
+        "solucao": "Confirma o HDMI para a entrada «HDMI PS4» da caixa, o USB da caixa ao PC e o visor ligado à caixa. Liga o visor pelo comando, abre o iVRy e reinicia o SteamVR.",
+        "chave": "reiniciar-steamvr",
+        "rotulo": "Reiniciar SteamVR",
+    },
+    {
+        "padrao": r"usb.{0,50}(fail(ed)?|error|disconnect|not found|not detected|unable|cannot|timeout)|"
+                  r"(fail(ed)?|error|disconnect|cannot|unable).{0,40}usb",
+        "titulo": "Erro na ligação USB da caixa",
+        "causa": "O log indica uma falha no USB. A caixa de processamento usa o USB para o som e para o visor.",
+        "solucao": "Liga o cabo USB da caixa diretamente a uma porta USB do PC, sem hub nem extensão. Troca de porta e de cabo. Volta a ligar a caixa à corrente e reinicia o SteamVR.",
+        "chave": "",
+        "rotulo": "",
+    },
+    {
+        "padrao": r"(hdmi|display|monitor|edid).{0,50}(fail(ed)?|error|not found|not detected|not connected|no signal|unable|cannot)|"
+                  r"(fail(ed)?|error|unable|cannot).{0,40}(display|monitor|hdmi)",
+        "titulo": "Problema com o ecrã do PSVR",
+        "causa": "O SteamVR não conseguiu usar o ecrã do PSVR. O visor aparece no Windows como um segundo ecrã 1920×1080.",
+        "solucao": "Confirma que o HDMI da caixa vai direto à placa gráfica (entrada «HDMI PS4»). Nas definições de ecrã, escolhe «Estender» e deixa o monitor normal como principal. Reinicia o SteamVR.",
+        "chave": "display",
+        "rotulo": "Definições de ecrã",
+    },
+    {
+        "padrao": r"vr_?init|openvr.{0,30}(fail(ed)?|error|init)|"
+                  r"(fail(ed)?|error).{0,30}(init|start).{0,20}(openvr|steamvr)",
+        "titulo": "O SteamVR não conseguiu iniciar",
+        "causa": "O arranque do SteamVR falhou antes de abrir o visor.",
+        "solucao": "Fecha o SteamVR, abre o iVRy pelo Steam e tenta outra vez. Se continuar, reinicia o PC com a caixa ligada.",
+        "chave": "reiniciar-steamvr",
+        "rotulo": "Reiniciar SteamVR",
+    },
+    {
+        "padrao": r"already running|another instance|already in use",
+        "titulo": "O SteamVR já estava a correr",
+        "causa": "O SteamVR já estava aberto quando o iVRy ou o jogo tentou iniciá-lo.",
+        "solucao": "Fecha o SteamVR e volta a abri-lo. Podes usar o botão «Reiniciar SteamVR».",
+        "chave": "reiniciar-steamvr",
+        "rotulo": "Reiniciar SteamVR",
+    },
+    {
+        "padrao": r"(d3d|direct3d|vulkan|dxgi).{0,50}(fail(ed)?|error|unable|cannot|not support)|"
+                  r"(fail(ed)?|error|unable).{0,40}(d3d|direct3d|vulkan|dxgi)",
+        "titulo": "A placa gráfica não iniciou o modo VR",
+        "causa": "O SteamVR não conseguiu criar a imagem com a placa gráfica.",
+        "solucao": "Atualiza o driver da placa gráfica (NVIDIA/AMD), liga o monitor e o PSVR à placa gráfica (não à placa-mãe) e reinicia o SteamVR.",
+        "chave": "",
+        "rotulo": "",
+    },
+    {
+        "padrao": r"(playstation camera|ps camera|camera|move controller|psmove).{0,50}"
+                  r"(not found|not detected|fail(ed)?|error|unable|cannot)",
+        "titulo": "Câmara PlayStation ou controladores Move não encontrados",
+        "causa": "O SteamVR não encontrou a câmara PlayStation ou os controladores Move.",
+        "solucao": "Confirma que a câmara está ligada por USB (com adaptador) e que os controladores Move estão ligados. Para os usar no PC precisas do Driver4VR. Sem eles, usa um comando (gamepad).",
+        "chave": "",
+        "rotulo": "",
+    },
+    {
+        "padrao": r"openvrpaths|could not (load|find).{0,30}(config|runtime)",
+        "titulo": "Configuração do SteamVR em falta",
+        "causa": "O SteamVR não conseguiu ler a configuração do runtime (openvrpaths).",
+        "solucao": "Abre o SteamVR pelo Steam uma vez e volta a tentar. Se o erro continuar, reinstala o SteamVR na Steam.",
+        "chave": "steamvr",
+        "rotulo": "Iniciar SteamVR",
+    },
+]
+
+
+def _limpar_linha_log(linha: str, limite: int = 180) -> str:
+    texto = " ".join(linha.split())
+    if len(texto) > limite:
+        texto = texto[: limite - 1].rstrip() + "…"
+    return texto
+
+
+def analisar_log_steamvr(texto: str) -> list[dict]:
+    """Procura no texto do log do SteamVR causas prováveis. Devolve até 5 diagnósticos, do mais recente para o mais antigo."""
+    linhas = texto.splitlines()
+    achados: list[tuple[int, dict]] = []
+    for regra in REGRAS_LOG_STEAMVR:
+        try:
+            regex = re.compile(regra["padrao"], re.IGNORECASE)
+        except re.error:
+            continue
+        for indice in range(len(linhas) - 1, -1, -1):
+            linha = linhas[indice]
+            if regex.search(linha):
+                achados.append((indice, {
+                    "titulo": regra["titulo"],
+                    "causa": regra["causa"],
+                    "solucao": regra["solucao"],
+                    "chave": regra["chave"],
+                    "rotulo": regra["rotulo"],
+                    "trecho": _limpar_linha_log(linha),
+                }))
+                break
+    if not achados:
+        # Último recurso: mostrar a última linha com «error», «fatal» ou «critical».
+        for indice in range(len(linhas) - 1, -1, -1):
+            linha = linhas[indice]
+            if re.search(r"\b(error|fatal|critical)\b", linha, re.IGNORECASE):
+                achados.append((indice, {
+                    "titulo": "Erro no log do SteamVR",
+                    "causa": "O log tem uma mensagem de erro que a app não reconhece.",
+                    "solucao": "Copia o texto do log e pede ajuda. Envia também o relatório da verificação (botão «Copiar relatório» na vista «Verificar PC»).",
+                    "chave": "",
+                    "rotulo": "",
+                    "trecho": _limpar_linha_log(linha),
+                }))
+                break
+    achados.sort(key=lambda par: par[0], reverse=True)
+    return [item for _, item in achados[:5]]
+
+
+def _pastas_steamvr() -> list[Path]:
+    pastas: list[Path] = []
+    if os.name == "nt":
+        ficheiro = Path(os.environ.get("LOCALAPPDATA", "")) / "openvr" / "openvrpaths.vrpath"
+        try:
+            dados = json.loads(ficheiro.read_text(encoding="utf-8", errors="ignore"))
+            for item in dados.get("runtime") or []:
+                pasta = Path(str(item))
+                if pasta.exists() and pasta not in pastas:
+                    pastas.append(pasta)
+        except Exception:
+            pass
+    for lib in bibliotecas_steam():
+        pasta = lib / "steamapps" / "common" / "SteamVR"
+        if pasta.exists() and pasta not in pastas:
+            pastas.append(pasta)
+    return pastas
+
+
+def caminho_log_steamvr() -> Path | None:
+    """Encontra o log do SteamVR (vrserver.txt) nas pastas do SteamVR."""
+    for pasta in _pastas_steamvr():
+        for rel in (
+            ("bin", "win64", "vrserver.txt"),
+            ("bin", "win64", "vrserver.previous.txt"),
+            ("bin", "win64", "vrmonitor.txt"),
+        ):
+            ficheiro = pasta.joinpath(*rel)
+            if ficheiro.is_file():
+                return ficheiro
+    return None
+
+
+def _ler_fim_ficheiro(caminho: Path, limite: int = 300 * 1024) -> str:
+    with caminho.open("rb") as f:
+        f.seek(0, 2)
+        tamanho = f.tell()
+        f.seek(max(0, tamanho - limite))
+        dados = f.read()
+    return dados.decode("utf-8", errors="replace")
+
+
+def ler_log_steamvr() -> dict:
+    """Lê o log do SteamVR e devolve a causa provável e a solução. Nunca levanta exceções."""
+    resultado = {
+        "disponivel": os.name == "nt",
+        "encontrado": False,
+        "caminho": "",
+        "ficheiro": "",
+        "quando": "",
+        "linhas": 0,
+        "itens": [],
+        "mensagem": "",
+    }
+    if os.name != "nt":
+        resultado["mensagem"] = "A leitura do log do SteamVR só está disponível no Windows."
+        return resultado
+    try:
+        caminho = caminho_log_steamvr()
+    except Exception:
+        registar_log("ERRO AO PROCURAR O LOG DO STEAMVR\n" + traceback.format_exc())
+        caminho = None
+    if not caminho:
+        resultado["mensagem"] = (
+            "Não encontrei o log do SteamVR. Instala o SteamVR na Steam e abre-o uma vez; depois tenta outra vez."
+        )
+        return resultado
+    try:
+        texto = _ler_fim_ficheiro(caminho)
+        linhas = [linha for linha in texto.splitlines() if linha.strip()]
+        itens = analisar_log_steamvr(texto)
+        modificado = datetime.fromtimestamp(caminho.stat().st_mtime).strftime("%d/%m/%Y %H:%M")
+    except Exception:
+        registar_log("ERRO AO LER O LOG DO STEAMVR\n" + traceback.format_exc())
+        resultado["caminho"] = str(caminho)
+        resultado["mensagem"] = "Não consegui ler o log do SteamVR. Fecha o SteamVR e tenta outra vez."
+        return resultado
+    resultado.update({
+        "encontrado": True,
+        "caminho": str(caminho),
+        "ficheiro": caminho.name,
+        "quando": modificado,
+        "linhas": len(linhas),
+        "itens": itens,
+    })
+    return resultado
+
+
 def _item(grupo: str, titulo: str, estado: str, valor: str, dica: str = "") -> dict:
     return {"grupo": grupo, "titulo": titulo, "estado": estado, "valor": valor, "dica": dica}
 
@@ -926,6 +1160,12 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, {"app": APP_NOME, "versao": VERSAO, "acoes": sorted(list(ACOES) + list(ACOES_PASTA) + list(ACOES_ESPECIAIS))})
         elif caminho == "/api/atualizacao":
             self._json(200, consultar_atualizacao())
+        elif caminho == "/api/steamvr-log":
+            try:
+                self._json(200, ler_log_steamvr())
+            except Exception:
+                registar_log("ERRO AO LER O LOG DO STEAMVR\n" + traceback.format_exc())
+                self._json(500, {"erro": "Não foi possível ler o log do SteamVR. Detalhes em " + str(ficheiro_log())})
         elif caminho.startswith("/api/"):
             self._json(404, {"erro": "Rota desconhecida."})
         else:

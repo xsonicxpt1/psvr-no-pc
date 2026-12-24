@@ -480,12 +480,109 @@ async function verificar() {
   }
 }
 
+/* ---------- Log do SteamVR ---------- */
+function mostrarLogSteamvr(dados) {
+  const contentor = $("#resultado-log-steamvr");
+  contentor.replaceChildren();
+  contentor.hidden = false;
+
+  if (!dados || !dados.encontrado) {
+    const aviso = document.createElement("p");
+    aviso.className = "log-aviso";
+    aviso.textContent = (dados && dados.mensagem) || "Não foi possível ler o log do SteamVR.";
+    contentor.append(aviso);
+    return;
+  }
+
+  const meta = document.createElement("p");
+  meta.className = "log-meta";
+  meta.textContent = `${dados.ficheiro} · ${dados.quando} · ${dados.linhas} linhas · ${dados.caminho}`;
+  contentor.append(meta);
+
+  const itens = dados.itens || [];
+  if (!itens.length) {
+    const ok = document.createElement("div");
+    ok.className = "diagnostico-item ok";
+    const titulo = document.createElement("strong");
+    titulo.textContent = "Não encontrei erros no log do SteamVR";
+    const texto = document.createElement("p");
+    texto.className = "diagnostico-linha";
+    texto.textContent = "O log existe e não tem erros conhecidos. Se o problema continuar, vê as perguntas frequentes ou copia o relatório da verificação.";
+    ok.append(titulo, texto);
+    contentor.append(ok);
+    return;
+  }
+
+  itens.forEach((item) => {
+    const bloco = document.createElement("div");
+    bloco.className = "diagnostico-item";
+
+    const titulo = document.createElement("strong");
+    titulo.textContent = item.titulo;
+
+    const causa = document.createElement("p");
+    causa.className = "diagnostico-linha";
+    const causaRotulo = document.createElement("span");
+    causaRotulo.className = "diagnostico-rotulo";
+    causaRotulo.textContent = "Causa provável: ";
+    causa.append(causaRotulo, document.createTextNode(item.causa));
+
+    const solucao = document.createElement("p");
+    solucao.className = "diagnostico-linha";
+    const solucaoRotulo = document.createElement("span");
+    solucaoRotulo.className = "diagnostico-rotulo";
+    solucaoRotulo.textContent = "Solução: ";
+    solucao.append(solucaoRotulo, document.createTextNode(item.solucao));
+
+    bloco.append(titulo, causa, solucao);
+
+    if (item.trecho) {
+      const trecho = document.createElement("p");
+      trecho.className = "diagnostico-trecho";
+      const code = document.createElement("code");
+      code.textContent = item.trecho;
+      trecho.append("No log: ", code);
+      bloco.append(trecho);
+    }
+
+    if (item.chave) {
+      const acoes = document.createElement("div");
+      acoes.className = "passo-acoes";
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "botao";
+      b.textContent = item.rotulo || "Abrir";
+      b.addEventListener("click", () => abrir(item.chave));
+      acoes.append(b);
+      bloco.append(acoes);
+    }
+
+    contentor.append(bloco);
+  });
+}
+
+async function lerLogSteamvr() {
+  const botao = $("#btn-log-steamvr");
+  botao.disabled = true;
+  botao.textContent = "A ler…";
+  try {
+    const dados = await api("/api/steamvr-log");
+    mostrarLogSteamvr(dados);
+  } catch (erro) {
+    toast(erro.message || "Não foi possível ler o log do SteamVR.");
+  } finally {
+    botao.disabled = false;
+    botao.textContent = "Ler log do SteamVR";
+  }
+}
+
 /* ---------- Arranque ---------- */
 function ligarEventos() {
   $$(".nav").forEach((b) => b.addEventListener("click", () => mudarVista(b.dataset.vista)));
   $("#btn-verificar").addEventListener("click", verificar);
   $("#btn-copiar").addEventListener("click", copiarRelatorio);
   $("#btn-atualizar").addEventListener("click", atualizarApp);
+  $("#btn-log-steamvr").addEventListener("click", lerLogSteamvr);
   $$("[data-abrir]").forEach((b) => b.addEventListener("click", () => abrir(b.dataset.abrir)));
 }
 

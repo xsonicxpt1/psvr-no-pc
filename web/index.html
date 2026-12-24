@@ -47,7 +47,7 @@
       </div>
 
       <div class="rodape">
-        <span>v1.7.1</span>
+        <span>v1.8.0</span>
         <span>Funciona offline</span>
       </div>
     </aside>
@@ -164,6 +164,21 @@
           <p class="intro">Clica numa pergunta para ver a solução.</p>
         </header>
 
+        <div class="diagnostico">
+          <div class="diagnostico-topo">
+            <div>
+              <h2>Log do SteamVR</h2>
+              <p class="intro">
+                A app lê o log do SteamVR e mostra a causa provável de um problema e a solução.
+                Usa depois de o SteamVR falhar.
+              </p>
+            </div>
+            <button id="btn-log-steamvr" class="botao principal" type="button">Ler log do SteamVR</button>
+          </div>
+          <div id="resultado-log-steamvr" class="resultado-log" hidden></div>
+        </div>
+
+        <h2 class="faq-titulo">Perguntas frequentes</h2>
         <div class="faq">
           <details>
             <summary>Como atualizo a app para a versão mais recente</summary>
