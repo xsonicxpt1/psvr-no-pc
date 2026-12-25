@@ -369,6 +369,66 @@ async function copiarRelatorio() {
   toast(ok ? "Relatório copiado para a área de transferência." : "Não foi possível copiar o relatório.");
 }
 
+function reportarProblema() {
+  if (!ultimaVerificacao) {
+    toast("Faz primeiro uma verificação.");
+    return;
+  }
+  const { dados, quando } = ultimaVerificacao;
+  const versaoEl = document.querySelector(".rodape span");
+  const versao = versaoEl ? versaoEl.textContent.trim() : "";
+  const titulo = "Problema com o PSVR no PC" + (versao ? ` (${versao})` : "");
+
+  const base = "https://github.com/xsonicxpt1/psvr-no-pc/issues/new";
+  const construirUrl = (textoRelatorio) => {
+    const corpo = [
+      "**O que aconteceu:**",
+      "(escreve aqui o que aconteceu)",
+      "",
+      "**Relatório da verificação** (esta issue é pública: revê o texto antes de enviar)",
+      textoRelatorio,
+    ].join("\n");
+    return (
+      base +
+      "?title=" + encodeURIComponent(titulo) +
+      "&body=" + encodeURIComponent(corpo.replace(/\r?\n/g, "\r\n"))
+    );
+  };
+
+  // O GitHub não aceita URLs muito longos: se for preciso, corta o relatório
+  // e diz para colar o texto completo com o botão «Copiar relatório».
+  const relatorio = gerarRelatorio(dados, quando);
+  const limiteUrl = 7000;
+  let textoRelatorio = relatorio;
+  let url = construirUrl(textoRelatorio);
+  if (url.length > limiteUrl) {
+    const nota = "\n… (relatório cortado para caber no link; usa «Copiar relatório» e cola o texto completo aqui)";
+    let melhor = nota;
+    let baixo = 0;
+    let alto = relatorio.length;
+    while (baixo <= alto) {
+      const meio = Math.floor((baixo + alto) / 2);
+      const tentativa = relatorio.slice(0, meio).trimEnd() + nota;
+      if (construirUrl(tentativa).length <= limiteUrl) {
+        melhor = tentativa;
+        baixo = meio + 1;
+      } else {
+        alto = meio - 1;
+      }
+    }
+    textoRelatorio = melhor;
+    url = construirUrl(textoRelatorio);
+  }
+
+  const janela = window.open(url, "_blank");
+  if (!janela) {
+    toast("O navegador bloqueou a janela nova. Permite janelas novas e tenta outra vez.");
+    return;
+  }
+  try { janela.opener = null; } catch { /* ignora */ }
+  toast("Issue aberta no navegador. Revê o texto e clica em «Submit new issue».");
+}
+
 function mostrarVerificacao(dados) {
   const resumo = $("#resumo-verificacao");
   resumo.hidden = false;
@@ -468,6 +528,7 @@ async function verificar() {
     const agora = new Date();
     ultimaVerificacao = { dados, quando: agora };
     $("#btn-copiar").disabled = false;
+    $("#btn-reportar").disabled = false;
     $("#quando-verificado").textContent =
       "Última verificação às " +
       agora.toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" }) +
@@ -581,6 +642,7 @@ function ligarEventos() {
   $$(".nav").forEach((b) => b.addEventListener("click", () => mudarVista(b.dataset.vista)));
   $("#btn-verificar").addEventListener("click", verificar);
   $("#btn-copiar").addEventListener("click", copiarRelatorio);
+  $("#btn-reportar").addEventListener("click", reportarProblema);
   $("#btn-atualizar").addEventListener("click", atualizarApp);
   $("#btn-log-steamvr").addEventListener("click", lerLogSteamvr);
   $$("[data-abrir]").forEach((b) => b.addEventListener("click", () => abrir(b.dataset.abrir)));
