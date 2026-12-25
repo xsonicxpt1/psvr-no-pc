@@ -24,4 +24,4 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create v1.9.0 "instalador/PSVR-no-PC-Setup.exe" "dist/PSVR no PC.exe" --title "PSVR no PC 1.9.0" --notes "Versao 1.9.0 - botao Reportar problema na vista Verificar PC (abre uma issue no GitHub com o relatorio da verificacao ja preenchido para rever e enviar)."
+        run: gh release create v1.10.0 "instalador/PSVR-no-PC-Setup.exe" "dist/PSVR no PC.exe" --title "PSVR no PC 1.10.0" --notes "Versao 1.10.0 - a verificacao mostra se o PSVR esta em Estender ou Duplicar e com que resolucao, e a saida de som predefinida do Windows."
