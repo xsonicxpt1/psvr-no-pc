@@ -36,7 +36,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 APP_NOME = "PSVR no PC"
-VERSAO = "1.9.0"
+VERSAO = "1.10.0"
 PORTA_BASE = 8765
 
 # Repositório público no GitHub, de onde vêm as versões novas.
@@ -493,6 +493,161 @@ def _ecras_detalhe() -> list[tuple[str, str]]:
     return ecras
 
 
+def _ecras_ativos() -> list[dict]:
+    """Lista os ecrãs ativos no Windows (nome, posição, tamanho e se é o principal)."""
+    saida = correr_powershell(
+        "Add-Type -AssemblyName System.Windows.Forms; "
+        "[System.Windows.Forms.Screen]::AllScreens | ForEach-Object { "
+        "\"$($_.DeviceName)|$($_.Primary)|$($_.Bounds.X)|$($_.Bounds.Y)|$($_.Bounds.Width)|$($_.Bounds.Height)\" }"
+    )
+    ecras: list[dict] = []
+    for linha in saida.splitlines():
+        partes = [p.strip() for p in linha.strip().split("|")]
+        if len(partes) != 6:
+            continue
+        try:
+            ecras.append({
+                "nome": partes[0],
+                "principal": partes[1].lower() == "true",
+                "x": int(partes[2]),
+                "y": int(partes[3]),
+                "largura": int(partes[4]),
+                "altura": int(partes[5]),
+            })
+        except ValueError:
+            continue
+    return ecras
+
+
+def _modo_ecras(ecras: list[dict]) -> str:
+    """Devolve «Estender», «Duplicar» ou «Só um ecrã ativo» a partir dos retângulos dos ecrãs ativos."""
+    if not ecras:
+        return ""
+    if len(ecras) == 1:
+        return "Só um ecrã ativo"
+    retangulos = {(e["x"], e["y"], e["largura"], e["altura"]) for e in ecras}
+    if len(retangulos) == 1:
+        return "Duplicar"
+    return "Estender"
+
+
+def _descrever_ecras(ecras: list[dict]) -> str:
+    partes = []
+    for indice, e in enumerate(ecras, 1):
+        marca = "principal" if e["principal"] else "secundário"
+        partes.append(f"ecrã {indice} {e['largura']}×{e['altura']} ({marca})")
+    return "; ".join(partes)
+
+
+def _psvr_entre_ecras_ativos(ecras: list[dict]) -> dict | None:
+    """Escolhe o ecrã ativo que corresponde ao PSVR: 1920×1080 e não principal. Se não houver, o primeiro não principal."""
+    if not ecras:
+        return None
+    for e in ecras:
+        if not e["principal"] and e["largura"] == 1920 and e["altura"] == 1080:
+            return e
+    for e in ecras:
+        if not e["principal"]:
+            return e
+    return None
+
+
+def _som_parece_psvr(nome: str) -> bool:
+    texto = (nome or "").lower()
+    if any(k in texto for k in ("psvr", "ps vr", "playstation", "sony")):
+        return True
+    return "usb" in texto and any(k in texto for k in ("audio", "sound", "som"))
+
+
+_SCRIPT_SOM_PREDEFINIDO = r'''
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+
+public class PsvrAudio {
+    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumeratorComObject { }
+
+    [Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMMDeviceEnumerator {
+        int EnumAudioEndpoints(int dataFlow, int stateMask, out IntPtr devices);
+        int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice device);
+    }
+
+    [Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMMDevice {
+        int Activate(ref Guid iid, int clsCtx, IntPtr activationParams, [MarshalAs(UnmanagedType.IUnknown)] out object iface);
+        int OpenPropertyStore(int stgmAccess, out IPropertyStore properties);
+    }
+
+    [Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IPropertyStore {
+        int GetCount(out int count);
+        int GetAt(int index, out PROPERTYKEY key);
+        int GetValue(ref PROPERTYKEY key, out PROPVARIANT value);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct PROPERTYKEY { public Guid fmtid; public int pid; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct PROPVARIANT {
+        public ushort vt;
+        public ushort r1;
+        public ushort r2;
+        public ushort r3;
+        public IntPtr p;
+        public IntPtr p2;
+    }
+
+    public static string GetDefaultRenderName() {
+        var enumerator = (IMMDeviceEnumerator)(new MMDeviceEnumeratorComObject());
+        IMMDevice device;
+        if (enumerator.GetDefaultAudioEndpoint(0, 0, out device) != 0 || device == null) return "";
+        IPropertyStore store;
+        if (device.OpenPropertyStore(0, out store) != 0 || store == null) return "";
+        var key = new PROPERTYKEY { fmtid = new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), pid = 14 };
+        PROPVARIANT value;
+        if (store.GetValue(ref key, out value) != 0) return "";
+        if (value.vt == 31 && value.p != IntPtr.Zero) return Marshal.PtrToStringUni(value.p);
+        return "";
+    }
+}
+"@
+try {
+    Write-Output ("NOME:" + [PsvrAudio]::GetDefaultRenderName())
+} catch {
+    Write-Output "NOME:"
+}
+'''
+
+
+def _som_predefinido() -> str:
+    """Nome do dispositivo de saída de som predefinido no Windows. Devolve "" se não o conseguir ler."""
+    if os.name != "nt":
+        return ""
+    ficheiro = None
+    try:
+        ficheiro = Path(tempfile.gettempdir()) / f"psvr-no-pc-som-{os.getpid()}.ps1"
+        ficheiro.write_text(_SCRIPT_SOM_PREDEFINIDO, encoding="utf-8")
+        r = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(ficheiro)],
+            capture_output=True, text=True, timeout=25, encoding="utf-8", errors="replace",
+            creationflags=_criar_flag_sem_janela(),
+        )
+        for linha in r.stdout.splitlines():
+            if linha.startswith("NOME:"):
+                return linha[5:].strip()
+        return ""
+    except Exception:
+        return ""
+    finally:
+        if ficheiro is not None:
+            try:
+                ficheiro.unlink()
+            except Exception:
+                pass
+
+
 def caminho_steam() -> Path | None:
     if os.name != "nt":
         return None
@@ -829,7 +984,7 @@ def _em_paralelo(tarefas: dict) -> dict:
     resultados: dict = {}
     if not tarefas:
         return resultados
-    with ThreadPoolExecutor(max_workers=min(8, len(tarefas)), thread_name_prefix="verificar") as executor:
+    with ThreadPoolExecutor(max_workers=min(10, len(tarefas)), thread_name_prefix="verificar") as executor:
         futuros = {nome: executor.submit(funcao) for nome, funcao in tarefas.items()}
         for nome, futuro in futuros.items():
             try:
@@ -889,6 +1044,8 @@ def verificar_pc() -> dict:
             '@(Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name) -join "|"'
         ),
         "ecras": _ecras_detalhe,
+        "ecras_ativos": _ecras_ativos,
+        "som_predefinido": _som_predefinido,
         "bt": lambda: correr_powershell(
             "Get-PnpDevice -Class Bluetooth -PresentOnly -ErrorAction SilentlyContinue | "
             "Select-Object -First 1 -ExpandProperty FriendlyName"
@@ -914,6 +1071,11 @@ def verificar_pc() -> dict:
     saida = str(dados.get("dispositivos") or "")
     saida_sony = str(dados.get("sony") or "")
     som = str(dados.get("som") or "")
+    ecras_ativos = dados.get("ecras_ativos") or []
+    if not isinstance(ecras_ativos, list):
+        ecras_ativos = []
+    modo_ecras = _modo_ecras(ecras_ativos)
+    som_predefinido = str(dados.get("som_predefinido") or "")
 
     # --- Sistema -----------------------------------------------------------
     build = 0
@@ -953,6 +1115,7 @@ def verificar_pc() -> dict:
 
     if not isinstance(ecras, list):
         ecras = []
+    psvr_ecra = False
     if ecras:
         nomes_ecras = []
         for fabricante, nome in ecras:
@@ -966,11 +1129,31 @@ def verificar_pc() -> dict:
         ))
         texto_ecras = " ".join(f"{f} {n}" for f, n in ecras).lower()
         psvr_ecra = any(k in texto_ecras for k in ("psvr", "ps vr", "sie hmd", "playstation", "sony", "sny"))
-        itens.append(_item(
-            "Sistema", "PSVR detetado como ecrã", "ok" if psvr_ecra else "aviso",
-            "Sim" if psvr_ecra else "Não encontrei nenhum ecrã com nome Sony/PSVR",
-            "" if psvr_ecra else "Liga o HDMI da caixa de processamento (entrada «HDMI PS4») à saída HDMI da placa gráfica, o visor à caixa e a caixa à corrente. O PSVR deve aparecer como um segundo ecrã, em «Estender».",
-        ))
+        if psvr_ecra and modo_ecras:
+            ecra_psvr = _psvr_entre_ecras_ativos(ecras_ativos)
+            if ecra_psvr is None and len(ecras_ativos) == 1:
+                ecra_psvr = ecras_ativos[0]
+            resolucao_psvr = f"{ecra_psvr['largura']}×{ecra_psvr['altura']}" if ecra_psvr else ""
+            valor_psvr = "Sim" + (f" — {resolucao_psvr}" if resolucao_psvr else "")
+            valor_psvr += f" em «{modo_ecras}»" if modo_ecras != "Só um ecrã ativo" else " (só um ecrã ativo)"
+            resolucao_ok = resolucao_psvr in ("", "1920×1080")
+            if modo_ecras == "Estender" and resolucao_ok:
+                estado_psvr = "ok"
+                dica_psvr = "O PSVR está em «Estender»" + (f" a {resolucao_psvr}" if resolucao_psvr else "") + ". O monitor normal deve ser o principal."
+            elif modo_ecras == "Duplicar":
+                estado_psvr = "aviso"
+                dica_psvr = "O PSVR está em «Duplicar»: os dois ecrãs mostram a mesma imagem. Nas definições de ecrã, escolhe «Estender» e deixa o monitor como principal."
+            elif modo_ecras == "Só um ecrã ativo":
+                estado_psvr = "aviso"
+                dica_psvr = "O Windows só tem um ecrã ativo. O PSVR deve aparecer como segundo ecrã: nas definições de ecrã, escolhe «Estender» e deixa o monitor como principal."
+            else:
+                estado_psvr = "aviso"
+                dica_psvr = f"O ecrã do PSVR está a {resolucao_psvr}. Nas definições de ecrã, escolhe 1920×1080 e «Estender»."
+        else:
+            estado_psvr = "ok" if psvr_ecra else "aviso"
+            valor_psvr = "Sim" if psvr_ecra else "Não encontrei nenhum ecrã com nome Sony/PSVR"
+            dica_psvr = "" if psvr_ecra else "Liga o HDMI da caixa de processamento (entrada «HDMI PS4») à saída HDMI da placa gráfica, o visor à caixa e a caixa à corrente. O PSVR deve aparecer como um segundo ecrã, em «Estender»."
+        itens.append(_item("Sistema", "PSVR detetado como ecrã", estado_psvr, valor_psvr, dica_psvr))
     else:
         monitores = _contar_monitores()
         if monitores:
@@ -978,6 +1161,25 @@ def verificar_pc() -> dict:
                 "Sistema", "Ecrãs ligados neste momento", "info", str(monitores),
                 "Para o PSVR original: o visor deve aparecer como segundo ecrã, em «Estender». O monitor principal não deve ser o PSVR.",
             ))
+
+    if ecras_ativos:
+        estado_modo = "info"
+        dica_modo = "O PSVR original deve aparecer como segundo ecrã, em «Estender», a 1920×1080. O monitor normal deve ser o principal."
+        if psvr_ecra:
+            if modo_ecras == "Estender":
+                estado_modo = "ok"
+                dica_modo = "O PSVR está em «Estender». Confirma que o monitor normal é o principal e que o ecrã do PSVR está a 1920×1080."
+            elif modo_ecras == "Duplicar":
+                estado_modo = "aviso"
+                dica_modo = "O PSVR está em «Duplicar»: o visor mostra a mesma imagem do monitor. Nas definições de ecrã, escolhe «Estender»."
+            elif modo_ecras == "Só um ecrã ativo":
+                estado_modo = "aviso"
+                dica_modo = "Só há um ecrã ativo. Liga o PSVR e escolhe «Estender» nas definições de ecrã."
+        itens.append(_item(
+            "Sistema", "Modo dos ecrãs (Estender/Duplicar)", estado_modo,
+            f"{modo_ecras} — {len(ecras_ativos)} ecrã(s): {_descrever_ecras(ecras_ativos)}",
+            dica_modo,
+        ))
 
     itens.append(_item(
         "Sistema", "Bluetooth", "ok" if bt else "aviso",
@@ -1064,11 +1266,29 @@ def verificar_pc() -> dict:
     ))
 
     dispositivos_som = [linha.strip() for linha in som.splitlines() if linha.strip()][:6]
-    itens.append(_item(
-        "Dispositivos", "Saída de som", "info",
-        " | ".join(dispositivos_som) if dispositivos_som else "Não foi possível ler",
-        "Para ouvires nos fones do visor, escolhe nas definições de som do Windows o dispositivo de saída USB da caixa de processamento (pode chamar-se «USB Audio Device» ou «PSVR»).",
-    ))
+    lista_som = " | ".join(dispositivos_som) if dispositivos_som else "Não foi possível ler"
+    if som_predefinido:
+        som_psvr = _som_parece_psvr(som_predefinido)
+        if som_psvr:
+            estado_som = "ok"
+            dica_som = "A saída predefinida parece ser a caixa do PSVR. O som deve sair pelos fones do visor."
+        else:
+            estado_som = "aviso" if psvr_ecra else "info"
+            dica_som = (
+                f"A saída predefinida é «{som_predefinido}». Para ouvires nos fones do visor, escolhe nas definições "
+                "de som do Windows o dispositivo de saída USB da caixa de processamento (pode chamar-se "
+                "«USB Audio Device» ou «PSVR»)."
+            )
+        itens.append(_item(
+            "Dispositivos", "Saída de som", estado_som,
+            f"Predefinida: {som_predefinido} | Dispositivos: {lista_som}",
+            dica_som,
+        ))
+    else:
+        itens.append(_item(
+            "Dispositivos", "Saída de som", "info", lista_som,
+            "Para ouvires nos fones do visor, escolhe nas definições de som do Windows o dispositivo de saída USB da caixa de processamento (pode chamar-se «USB Audio Device» ou «PSVR»).",
+        ))
 
     grupos: dict[str, list[dict]] = {}
     for it in itens:
